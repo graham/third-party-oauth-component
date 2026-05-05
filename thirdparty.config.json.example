@@ -1,0 +1,68 @@
+{
+  "providers": [
+    {
+      "provider": "google",
+      "clientId": "env:GOOGLE_CLIENT_ID",
+      "clientSecret": "env:GOOGLE_CLIENT_SECRET",
+      "authorizationEndpoint": "https://accounts.google.com/o/oauth2/v2/auth",
+      "tokenEndpoint": "https://oauth2.googleapis.com/token",
+      "revokeEndpoint": "https://oauth2.googleapis.com/revoke",
+      "userInfoEndpoint": "https://openidconnect.googleapis.com/v1/userinfo",
+      "defaultScopes": [
+        "openid",
+        "email",
+        "profile",
+        "https://www.googleapis.com/auth/calendar.readonly"
+      ],
+      "usePKCE": true,
+      "extraAuthParams": {
+        "access_type": "offline",
+        "prompt": "consent"
+      }
+    },
+    {
+      "provider": "github",
+      "clientId": "env:GITHUB_CLIENT_ID",
+      "clientSecret": "env:GITHUB_CLIENT_SECRET",
+      "authorizationEndpoint": "https://github.com/login/oauth/authorize",
+      "tokenEndpoint": "https://github.com/login/oauth/access_token",
+      "refreshEndpoint": "https://github.com/login/oauth/access_token",
+      "revokeEndpoint": "https://github.com/settings/connections/applications/:client_id",
+      "userInfoEndpoint": "https://api.github.com/user",
+      "defaultScopes": [
+        "read:user",
+        "user:email"
+      ],
+      "usePKCE": false
+    }
+  ],
+  "apiTestConfigs": {
+    "google": {
+      "userinfo": {
+        "name": "UserInfo",
+        "description": "Fetch the OpenID user profile",
+        "url": "https://openidconnect.googleapis.com/v1/userinfo"
+      },
+      "calendar_events": {
+        "name": "Calendar Events",
+        "description": "Fetch the next ten calendar events",
+        "url": "https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=10&timeMin={now_iso}&orderBy=startTime&singleEvents=true",
+        "requiredScopes": [
+          "https://www.googleapis.com/auth/calendar.readonly"
+        ]
+      }
+    },
+    "github": {
+      "viewer": {
+        "name": "Current User",
+        "description": "Fetch the authenticated GitHub user profile",
+        "url": "https://api.github.com/user"
+      },
+      "emails": {
+        "name": "Email Addresses",
+        "description": "Fetch the authenticated GitHub email addresses",
+        "url": "https://api.github.com/user/emails"
+      }
+    }
+  }
+}
