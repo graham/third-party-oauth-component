@@ -736,6 +736,33 @@ await oauthClient.updateWebhookInfo(ctx, {
 });
 ```
 
+**Gmail is a different delivery shape.** The example above matches Calendar/Drive-
+style push, which POSTs directly to your endpoint with an `X-Goog-Channel-ID`
+header. Gmail's `users.watch` instead relays through a Cloud Pub/Sub push
+subscription: your endpoint receives a Pub/Sub envelope
+(`{ message: { data: <base64>, ... }, subscription }`) whose decoded `data` is
+`{ emailAddress, historyId }` — no channel-id header at all. Use `emailAddress`
+as the `webhookChannelId` you pass to `updateWebhookInfo` so
+`getTokenByWebhookChannel` still resolves the connection; write your own route
+(not `registerWebhookRoute`, which expects the header) to parse the body and
+verify the Pub/Sub-signed JWT instead.
+
+Gmail notifications only carry a `historyId`, not the actual change — you fetch
+the change yourself via `users.history.list({ startHistoryId })`. Persist the
+returned `historyId` as the cursor for next time:
+
+```ts
+await oauthClient.updateWebhookCursor(ctx, {
+  userId,
+  provider: "google",
+  accountEmail: "user@gmail.com",
+  webhookCursor: newHistoryId,
+});
+```
+
+`getTokenByWebhookChannel` and `getTokenInfo` both return the current
+`webhookCursor` so you can read back the last-processed position.
+
 ---
 
 ## Disconnecting
@@ -983,6 +1010,7 @@ stored where.
 | `expiresAt`            | `number`            | Epoch ms.                                             |
 | `webhookChannelId`     | `string?`           | Set via `updateWebhookInfo`.                          |
 | `webhookExpiration`    | `number?`           | Epoch ms.                                             |
+| `webhookCursor`        | `string?`           | Opaque incremental-sync cursor, set via `updateWebhookCursor` (Gmail `historyId`, Calendar `syncToken`, ...). Never interpreted by the component. |
 | `refreshAttemptedAt`   | `number?`           | Single-flight lock timestamp.                         |
 | `lastRefreshError`     | `string?`           | Scrubbed of token-like values.                        |
 | `lastRefreshErrorAt`   | `number?`           |                                                       |
@@ -1043,7 +1071,8 @@ Constructor: `new OAuthClient(component, options)`.
 | `handleOAuthCallback(ctx, request)`                   | action         | Handle a callback manually (advanced; the registration helpers wrap this).           |
 | `registerWebhookRoute(http, handler, options?)`       | sync           | Register a webhook receiver HTTP route.                                              |
 | `updateWebhookInfo(ctx, args)`                        | mutation       | Store webhook channel info on a connection.                                          |
-| `getTokenByWebhookChannel(ctx, args)`                 | query          | Look up a connection by webhook channel ID; returns `accountEmail`.                  |
+| `updateWebhookCursor(ctx, args)`                      | mutation       | Store an opaque incremental-sync cursor on a connection (Gmail `historyId`, ...).    |
+| `getTokenByWebhookChannel(ctx, args)`                 | query          | Look up a connection by webhook channel ID; returns `accountEmail`, `webhookCursor`. |
 | `adminApi()`                                          | sync           | Returns the bag of Convex function definitions used by the React admin panel.        |
 
 **`adminApi()` keys** (every key is a Convex function ready to re-export):

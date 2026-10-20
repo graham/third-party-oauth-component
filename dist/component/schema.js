@@ -16,6 +16,11 @@ export default defineSchema({
         providerConfig: v.optional(v.string()),
         webhookChannelId: v.optional(v.string()),
         webhookExpiration: v.optional(v.number()),
+        // Opaque incremental-sync cursor for providers that deliver a
+        // change-signal webhook rather than the changed data itself (Gmail's
+        // historyId, Calendar's syncToken, ...). The component never interprets
+        // this value -- it's just persisted per-connection and handed back.
+        webhookCursor: v.optional(v.string()),
         refreshAttemptedAt: v.optional(v.number()),
         lastRefreshError: v.optional(v.string()),
         lastRefreshErrorAt: v.optional(v.number()),

@@ -137,6 +137,7 @@ export declare const getTokenInfo: import("convex/server").RegisteredQuery<"publ
     scope: string;
     expiresAt: number;
     webhookChannelId: string | undefined;
+    webhookCursor: string | undefined;
 } | {
     error: true;
     errorCode: "AMBIGUOUS_ACCOUNT";
@@ -177,12 +178,19 @@ export declare const updateWebhookInfo: import("convex/server").RegisteredMutati
     webhookChannelId: string;
     webhookExpiration: number;
 }, Promise<null>>;
+export declare const updateWebhookCursor: import("convex/server").RegisteredMutation<"public", {
+    accountEmail?: string | undefined;
+    userId: string;
+    provider: string;
+    webhookCursor: string;
+}, Promise<null>>;
 export declare const getTokenByWebhookChannel: import("convex/server").RegisteredQuery<"public", {
     webhookChannelId: string;
 }, Promise<{
     userId: string;
     provider: string;
     accountEmail: string | undefined;
+    webhookCursor: string | undefined;
 } | null>>;
 export declare const testProviderApi: import("convex/server").RegisteredAction<"public", {
     providerConfig?: string | undefined;

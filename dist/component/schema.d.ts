@@ -7,6 +7,7 @@ declare const _default: import("convex/server").SchemaDefinition<{
         providerConfig?: string | undefined;
         webhookChannelId?: string | undefined;
         webhookExpiration?: number | undefined;
+        webhookCursor?: string | undefined;
         refreshAttemptedAt?: number | undefined;
         lastRefreshError?: string | undefined;
         lastRefreshErrorAt?: number | undefined;
@@ -30,10 +31,11 @@ declare const _default: import("convex/server").SchemaDefinition<{
         providerConfig: import("convex/values").VString<string | undefined, "optional">;
         webhookChannelId: import("convex/values").VString<string | undefined, "optional">;
         webhookExpiration: import("convex/values").VFloat64<number | undefined, "optional">;
+        webhookCursor: import("convex/values").VString<string | undefined, "optional">;
         refreshAttemptedAt: import("convex/values").VFloat64<number | undefined, "optional">;
         lastRefreshError: import("convex/values").VString<string | undefined, "optional">;
         lastRefreshErrorAt: import("convex/values").VFloat64<number | undefined, "optional">;
-    }, "required", "userId" | "provider" | "accessToken" | "refreshToken" | "tokenType" | "scope" | "expiresAt" | "rawTokenResponse" | "accountEmail" | "accountId" | "providerConfig" | "webhookChannelId" | "webhookExpiration" | "refreshAttemptedAt" | "lastRefreshError" | "lastRefreshErrorAt">, {
+    }, "required", "userId" | "provider" | "accessToken" | "refreshToken" | "tokenType" | "scope" | "expiresAt" | "rawTokenResponse" | "accountEmail" | "accountId" | "providerConfig" | "webhookChannelId" | "webhookExpiration" | "webhookCursor" | "refreshAttemptedAt" | "lastRefreshError" | "lastRefreshErrorAt">, {
         by_user_provider: ["userId", "provider", "_creationTime"];
         by_user_provider_account: ["userId", "provider", "accountEmail", "_creationTime"];
         by_webhook_channel: ["webhookChannelId", "_creationTime"];

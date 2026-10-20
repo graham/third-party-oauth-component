@@ -371,6 +371,21 @@ export declare class OAuthClient {
         webhookExpiration: number;
         accountEmail?: string;
     }): Promise<void>;
+    /**
+     * Persist an opaque incremental-sync cursor for a connection (Gmail's
+     * historyId, Calendar's syncToken, ...). The component never interprets
+     * this value; it's stored and handed back via getTokenByWebhookChannel /
+     * getTokenInfo so a webhook handler can resume from the last position.
+     *
+     * Pass `accountEmail` when the user has multiple accounts connected for
+     * this provider.
+     */
+    updateWebhookCursor(ctx: RunMutationCtx, args: {
+        userId: string;
+        provider: string;
+        webhookCursor: string;
+        accountEmail?: string;
+    }): Promise<void>;
     getTokenByWebhookChannel(ctx: RunQueryCtx, args: {
         webhookChannelId: string;
     }): Promise<any>;

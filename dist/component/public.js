@@ -678,6 +678,7 @@ export const getTokenInfo = query({
         scope: v.string(),
         expiresAt: v.number(),
         webhookChannelId: v.optional(v.string()),
+        webhookCursor: v.optional(v.string()),
     }), v.object({
         error: v.literal(true),
         errorCode: v.literal("AMBIGUOUS_ACCOUNT"),
@@ -702,6 +703,7 @@ export const getTokenInfo = query({
                 scope: record.scope,
                 expiresAt: record.expiresAt,
                 webhookChannelId: record.webhookChannelId,
+                webhookCursor: record.webhookCursor,
             };
         }
         // No accountEmail specified - check for multiple accounts
@@ -728,6 +730,7 @@ export const getTokenInfo = query({
             scope: record.scope,
             expiresAt: record.expiresAt,
             webhookChannelId: record.webhookChannelId,
+            webhookCursor: record.webhookCursor,
         };
     },
 });
@@ -951,12 +954,66 @@ export const updateWebhookInfo = mutation({
         return null;
     },
 });
+// Separate from updateWebhookInfo so callers processing a stream of webhook
+// deliveries (e.g. after each Gmail history.list page) can persist just the
+// new cursor without needing the channel id / expiration on hand.
+export const updateWebhookCursor = mutation({
+    args: {
+        userId: v.string(),
+        provider: v.string(),
+        webhookCursor: v.string(),
+        accountEmail: v.optional(v.string()),
+    },
+    returns: v.null(),
+    handler: async (ctx, args) => {
+        let record;
+        if (args.accountEmail !== undefined) {
+            record = await ctx.db
+                .query("oauthTokens")
+                .withIndex("by_user_provider_account", (q) => q
+                .eq("userId", args.userId)
+                .eq("provider", args.provider)
+                .eq("accountEmail", args.accountEmail))
+                .unique();
+        }
+        else {
+            // Ambiguity check: a multi-account user without accountEmail specified
+            // must not get a silent "pick any" behavior -- that would attach the
+            // cursor to the wrong account.
+            const records = await ctx.db
+                .query("oauthTokens")
+                .withIndex("by_user_provider", (q) => q.eq("userId", args.userId).eq("provider", args.provider))
+                .collect();
+            if (records.length > 1) {
+                throw new OAuthError({
+                    code: "AMBIGUOUS_ACCOUNT",
+                    message: `Multiple accounts are connected for user "${args.userId}" with provider "${args.provider}". ` +
+                        `Specify accountEmail to identify which account to update the cursor for.`,
+                    provider: args.provider,
+                    step: "updateWebhookCursor",
+                });
+            }
+            record = records[0] ?? null;
+        }
+        if (!record) {
+            throw new OAuthError({
+                code: "TOKEN_NOT_FOUND",
+                message: `No OAuth connection found for user "${args.userId}" / provider "${args.provider}"`,
+                provider: args.provider,
+                step: "updateWebhookCursor",
+            });
+        }
+        await ctx.db.patch(record._id, { webhookCursor: args.webhookCursor });
+        return null;
+    },
+});
 export const getTokenByWebhookChannel = query({
     args: { webhookChannelId: v.string() },
     returns: v.union(v.object({
         userId: v.string(),
         provider: v.string(),
         accountEmail: v.optional(v.string()),
+        webhookCursor: v.optional(v.string()),
     }), v.null()),
     handler: async (ctx, args) => {
         const record = await ctx.db
@@ -965,7 +1022,12 @@ export const getTokenByWebhookChannel = query({
             .unique();
         if (!record)
             return null;
-        return { userId: record.userId, provider: record.provider, accountEmail: record.accountEmail };
+        return {
+            userId: record.userId,
+            provider: record.provider,
+            accountEmail: record.accountEmail,
+            webhookCursor: record.webhookCursor,
+        };
     },
 });
 // ============================================================================

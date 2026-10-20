@@ -12,6 +12,7 @@ export declare const getTokenRecord: import("convex/server").RegisteredQuery<"in
     providerConfig?: string | undefined;
     webhookChannelId?: string | undefined;
     webhookExpiration?: number | undefined;
+    webhookCursor?: string | undefined;
     refreshAttemptedAt?: number | undefined;
     lastRefreshError?: string | undefined;
     lastRefreshErrorAt?: number | undefined;
@@ -63,6 +64,7 @@ export declare const listTokenRecordsForProvider: import("convex/server").Regist
     providerConfig?: string | undefined;
     webhookChannelId?: string | undefined;
     webhookExpiration?: number | undefined;
+    webhookCursor?: string | undefined;
     refreshAttemptedAt?: number | undefined;
     lastRefreshError?: string | undefined;
     lastRefreshErrorAt?: number | undefined;

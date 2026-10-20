@@ -20,6 +20,7 @@ function createMockComponent() {
       deleteConnection: Symbol("deleteConnection"),
       revokeAndDeleteConnection: Symbol("revokeAndDeleteConnection"),
       updateWebhookInfo: Symbol("updateWebhookInfo"),
+      updateWebhookCursor: Symbol("updateWebhookCursor"),
       getTokenByWebhookChannel: Symbol("getTokenByWebhookChannel"),
       cleanupExpiredStates: Symbol("cleanupExpiredStates"),
     },
@@ -483,6 +484,61 @@ describe("OAuthClient", () => {
       });
 
       expect(result).toEqual({ userId: "u1", provider: "google" });
+    });
+
+    it("delegates updateWebhookCursor to mutation", async () => {
+      const ctx = createMockCtx();
+      ctx.runMutation.mockResolvedValue(null);
+
+      await client.updateWebhookCursor(ctx, {
+        userId: "u1",
+        provider: "google",
+        webhookCursor: "history-9876543210",
+      });
+
+      expect(ctx.runMutation).toHaveBeenCalledWith(component.public.updateWebhookCursor, {
+        userId: "u1",
+        provider: "google",
+        webhookCursor: "history-9876543210",
+      });
+    });
+
+    it("delegates updateWebhookCursor to mutation with accountEmail", async () => {
+      const ctx = createMockCtx();
+      ctx.runMutation.mockResolvedValue(null);
+
+      await client.updateWebhookCursor(ctx, {
+        userId: "u1",
+        provider: "google",
+        accountEmail: "work@company.com",
+        webhookCursor: "history-42",
+      });
+
+      expect(ctx.runMutation).toHaveBeenCalledWith(component.public.updateWebhookCursor, {
+        userId: "u1",
+        provider: "google",
+        accountEmail: "work@company.com",
+        webhookCursor: "history-42",
+      });
+    });
+
+    it("getTokenByWebhookChannel result includes webhookCursor when present", async () => {
+      const ctx = createMockCtx();
+      ctx.runQuery.mockResolvedValue({
+        userId: "u1",
+        provider: "google",
+        webhookCursor: "history-9876543210",
+      });
+
+      const result = await client.getTokenByWebhookChannel(ctx, {
+        webhookChannelId: "ch-123",
+      });
+
+      expect(result).toEqual({
+        userId: "u1",
+        provider: "google",
+        webhookCursor: "history-9876543210",
+      });
     });
   });
 
