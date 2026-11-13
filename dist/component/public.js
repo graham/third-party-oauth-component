@@ -4,6 +4,7 @@ import { api, internal } from "./_generated/api.js";
 import { mutation, query, action } from "./_generated/server.js";
 import { OAuthError, redactTokenLikeFields, sanitizeLoginHint } from "./errors.js";
 import { generateCodeChallenge, generateCodeVerifier, generateStateToken } from "./pkce.js";
+import { deleteExpiredStates } from "./states.js";
 const STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const MAX_STATE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours (hard cap for shareable URLs)
 /**
@@ -62,19 +63,19 @@ export const removeProvider = mutation({
     args: { provider: v.string() },
     returns: v.null(),
     handler: async (ctx, args) => {
-        // Delete all tokens for this provider
-        const tokens = await ctx.db.query("oauthTokens").withIndex("by_user_provider").collect();
+        const tokens = await ctx.db
+            .query("oauthTokens")
+            .withIndex("by_provider", (q) => q.eq("provider", args.provider))
+            .collect();
         for (const token of tokens) {
-            if (token.provider === args.provider) {
-                await ctx.db.delete(token._id);
-            }
+            await ctx.db.delete("oauthTokens", token._id);
         }
-        // Delete all pending states for this provider
-        const states = await ctx.db.query("oauthStates").collect();
+        const states = await ctx.db
+            .query("oauthStates")
+            .withIndex("by_provider", (q) => q.eq("provider", args.provider))
+            .collect();
         for (const state of states) {
-            if (state.provider === args.provider) {
-                await ctx.db.delete(state._id);
-            }
+            await ctx.db.delete("oauthStates", state._id);
         }
         console.log(`[OAuth] Deleted all runtime data for config-managed provider "${args.provider}"`);
         return null;
@@ -277,7 +278,7 @@ export const validateAndConsumeState = mutation({
             return null;
         }
         // Always delete the state (consumed or expired)
-        await ctx.db.delete(record._id);
+        await ctx.db.delete("oauthStates", record._id);
         if (record.expiresAt < Date.now()) {
             console.warn(`[OAuth] State token expired for provider "${record.provider}" ` +
                 `(expired ${Math.round((Date.now() - record.expiresAt) / 1000)}s ago)`);
@@ -436,6 +437,15 @@ export const exchangeCodeForTokens = action({
 // ============================================================================
 // Token retrieval (with automatic refresh)
 // ============================================================================
+const validTokenResultValidator = v.union(v.object({
+    success: v.literal(true),
+    accessToken: v.string(),
+    expiresAt: v.number(),
+}), v.object({
+    success: v.literal(false),
+    error: v.string(),
+    errorCode: v.union(v.literal("TOKEN_NOT_FOUND"), v.literal("AMBIGUOUS_ACCOUNT"), v.literal("TOKEN_EXPIRED_NO_REFRESH"), v.literal("PROVIDER_NOT_FOUND"), v.literal("TOKEN_REFRESH_IN_PROGRESS"), v.literal("TOKEN_REFRESH_FAILED")),
+}));
 /**
  * Get a valid access token for a user+provider.
  *
@@ -450,13 +460,7 @@ export const getValidToken = action({
         providerConfig: v.optional(v.string()),
         accountEmail: v.optional(v.string()),
     },
-    returns: v.object({
-        success: v.boolean(),
-        accessToken: v.optional(v.string()),
-        expiresAt: v.optional(v.number()),
-        error: v.optional(v.string()),
-        errorCode: v.optional(v.union(v.literal("TOKEN_NOT_FOUND"), v.literal("AMBIGUOUS_ACCOUNT"), v.literal("TOKEN_EXPIRED_NO_REFRESH"), v.literal("PROVIDER_NOT_FOUND"), v.literal("TOKEN_REFRESH_IN_PROGRESS"), v.literal("TOKEN_REFRESH_FAILED"))),
-    }),
+    returns: validTokenResultValidator,
     handler: async (ctx, args) => {
         // 1. Get the token record with ambiguity check
         const result = await ctx.runQuery(internal.tokens.getTokenRecordWithAmbiguityCheck, {
@@ -947,7 +951,7 @@ export const updateWebhookInfo = mutation({
                 step: "updateWebhookInfo",
             });
         }
-        await ctx.db.patch(record._id, {
+        await ctx.db.patch("oauthTokens", record._id, {
             webhookChannelId: args.webhookChannelId,
             webhookExpiration: args.webhookExpiration,
         });
@@ -1003,7 +1007,7 @@ export const updateWebhookCursor = mutation({
                 step: "updateWebhookCursor",
             });
         }
-        await ctx.db.patch(record._id, { webhookCursor: args.webhookCursor });
+        await ctx.db.patch("oauthTokens", record._id, { webhookCursor: args.webhookCursor });
         return null;
     },
 });
@@ -1067,22 +1071,15 @@ export const testProviderApi = action({
             fieldValues: v.optional(v.record(v.string(), v.string())),
         })),
     },
-    returns: v.object({
-        success: v.boolean(),
-        data: v.optional(v.any()),
-        error: v.optional(v.string()),
-    }),
+    returns: v.union(v.object({ success: v.literal(true), data: v.any() }), v.object({ success: v.literal(false), error: v.string() })),
     handler: async (ctx, args) => {
         const tokenResult = await ctx.runAction(api.public.getValidToken, {
             userId: args.userId,
             provider: args.provider,
             providerConfig: args.providerConfig,
         });
-        if (!tokenResult.success || !tokenResult.accessToken) {
-            return {
-                success: false,
-                error: tokenResult.error ?? "Failed to get a valid access token",
-            };
+        if (!tokenResult.success) {
+            return { success: false, error: tokenResult.error };
         }
         const accessToken = tokenResult.accessToken;
         try {
@@ -1410,16 +1407,13 @@ export const listAllConnections = query({
         hasRefreshToken: v.boolean(),
     })),
     handler: async (ctx, args) => {
-        let records;
-        if (args.provider) {
-            // No index on provider alone, so we collect and filter.
-            // Fine for admin queries which are not high-frequency.
-            records = await ctx.db.query("oauthTokens").withIndex("by_user_provider").collect();
-            records = records.filter((r) => r.provider === args.provider);
-        }
-        else {
-            records = await ctx.db.query("oauthTokens").withIndex("by_user_provider").collect();
-        }
+        const provider = args.provider;
+        const records = provider
+            ? await ctx.db
+                .query("oauthTokens")
+                .withIndex("by_provider", (q) => q.eq("provider", provider))
+                .collect()
+            : await ctx.db.query("oauthTokens").withIndex("by_user_provider").collect();
         return records.map((r) => ({
             userId: r.userId,
             provider: r.provider,
@@ -1522,19 +1516,7 @@ export const cleanupExpiredStates = mutation({
     args: {},
     returns: v.number(),
     handler: async (ctx) => {
-        const now = Date.now();
-        const all = await ctx.db.query("oauthStates").withIndex("by_expires").collect();
-        let deleted = 0;
-        for (const record of all) {
-            if (record.expiresAt < now) {
-                await ctx.db.delete(record._id);
-                deleted++;
-            }
-        }
-        if (deleted > 0) {
-            console.log(`[OAuth] Cleaned up ${deleted} expired state tokens`);
-        }
-        return deleted;
+        return await deleteExpiredStates(ctx);
     },
 });
 //# sourceMappingURL=public.js.map

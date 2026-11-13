@@ -29,10 +29,7 @@
       "refreshEndpoint": "https://github.com/login/oauth/access_token",
       "revokeEndpoint": "https://github.com/settings/connections/applications/:client_id",
       "userInfoEndpoint": "https://api.github.com/user",
-      "defaultScopes": [
-        "read:user",
-        "user:email"
-      ],
+      "defaultScopes": ["read:user", "user:email"],
       "usePKCE": false
     }
   ],
@@ -47,9 +44,7 @@
         "name": "Calendar Events",
         "description": "Fetch the next ten calendar events",
         "url": "https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=10&timeMin={now_iso}&orderBy=startTime&singleEvents=true",
-        "requiredScopes": [
-          "https://www.googleapis.com/auth/calendar.readonly"
-        ]
+        "requiredScopes": ["https://www.googleapis.com/auth/calendar.readonly"]
       }
     },
     "github": {

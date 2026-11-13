@@ -29,8 +29,11 @@ function createMockComponent() {
   } as any;
 }
 
+const allowAll = { authorize: async () => true };
+
 function createMockCtx() {
   return {
+    auth: { getUserIdentity: vi.fn(async () => null) },
     runQuery: vi.fn(),
     runMutation: vi.fn(),
     runAction: vi.fn(),
@@ -88,7 +91,7 @@ describe("OAuthClient.adminApi", () => {
   });
 
   it("returns all expected function keys", () => {
-    const admin = client.adminApi();
+    const admin = client.adminApi(allowAll);
     expect(Object.keys(admin).sort()).toEqual([
       "checkProviderHealth",
       "cleanupExpiredStates",
@@ -109,14 +112,14 @@ describe("OAuthClient.adminApi", () => {
   });
 
   it("returns registered Convex functions with _handler", () => {
-    const admin = client.adminApi();
+    const admin = client.adminApi(allowAll);
     for (const value of Object.values(admin)) {
       expect(typeof (value as any)._handler).toBe("function");
     }
   });
 
   it("returns queries with isQuery flag", () => {
-    const admin = client.adminApi();
+    const admin = client.adminApi(allowAll);
     expect((admin.listProviders as any).isQuery).toBe(true);
     expect((admin.listAllConnections as any).isQuery).toBe(true);
     expect((admin.getProviderStats as any).isQuery).toBe(true);
@@ -124,7 +127,7 @@ describe("OAuthClient.adminApi", () => {
   });
 
   it("returns mutations with isMutation flag", () => {
-    const admin = client.adminApi();
+    const admin = client.adminApi(allowAll);
     expect((admin.registerProvider as any).isMutation).toBe(true);
     expect((admin.removeProvider as any).isMutation).toBe(true);
     expect((admin.deleteConnection as any).isMutation).toBe(true);
@@ -132,14 +135,14 @@ describe("OAuthClient.adminApi", () => {
   });
 
   it("returns actions with isAction flag", () => {
-    const admin = client.adminApi();
+    const admin = client.adminApi(allowAll);
     expect((admin.checkProviderHealth as any).isAction).toBe(true);
     expect((admin.revokeAndDeleteConnection as any).isAction).toBe(true);
   });
 
   describe("listProviders handler", () => {
     it("returns providers from config", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
 
       const handler = getHandler(admin.listProviders);
@@ -171,7 +174,7 @@ describe("OAuthClient.adminApi", () => {
 
   describe("listAllConnections handler", () => {
     it("passes provider filter argument", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       ctx.runQuery.mockResolvedValue([]);
 
@@ -184,7 +187,7 @@ describe("OAuthClient.adminApi", () => {
     });
 
     it("passes undefined provider when not filtered", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       ctx.runQuery.mockResolvedValue([]);
 
@@ -199,7 +202,7 @@ describe("OAuthClient.adminApi", () => {
 
   describe("getProviderStats handler", () => {
     it("merges token stats onto configured providers", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       const stats = [
         { provider: "google", totalConnections: 5, expiredCount: 1, withRefreshToken: 4 },
@@ -219,7 +222,7 @@ describe("OAuthClient.adminApi", () => {
 
   describe("getTokenInfo handler", () => {
     it("delegates with userId and provider", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       ctx.runQuery.mockResolvedValue({ connected: true, scope: "email" });
 
@@ -235,7 +238,7 @@ describe("OAuthClient.adminApi", () => {
 
   describe("getProvider handler", () => {
     it("returns refresh and revoke endpoints from config", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       const handler = getHandler(admin.getProvider);
 
@@ -252,7 +255,7 @@ describe("OAuthClient.adminApi", () => {
 
   describe("registerProvider handler", () => {
     it("throws because providers are config-managed", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
 
       const args = {
@@ -271,7 +274,7 @@ describe("OAuthClient.adminApi", () => {
 
   describe("removeProvider handler", () => {
     it("delegates to component.public.removeProvider", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       ctx.runMutation.mockResolvedValue(null);
 
@@ -286,7 +289,7 @@ describe("OAuthClient.adminApi", () => {
 
   describe("deleteConnection handler", () => {
     it("delegates with userId and provider", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       ctx.runMutation.mockResolvedValue(null);
 
@@ -302,7 +305,7 @@ describe("OAuthClient.adminApi", () => {
 
   describe("cleanupExpiredStates handler", () => {
     it("delegates to component.public.cleanupExpiredStates", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       ctx.runMutation.mockResolvedValue(3);
 
@@ -316,7 +319,7 @@ describe("OAuthClient.adminApi", () => {
 
   describe("getAuthorizationUrl handler", () => {
     it("serializes provider config and delegates to component", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       ctx.runMutation.mockResolvedValue("https://accounts.google.com/o/oauth2/v2/auth?foo=bar");
 
@@ -341,7 +344,7 @@ describe("OAuthClient.adminApi", () => {
     });
 
     it("throws when provider is not in app config", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       const handler = getHandler(admin.getAuthorizationUrl);
       await expect(
@@ -354,9 +357,56 @@ describe("OAuthClient.adminApi", () => {
     });
   });
 
+  describe("authorization", () => {
+    it("rejects every admin function when authorize returns false", async () => {
+      const authorize = vi.fn(async () => false);
+      const admin = client.adminApi({ authorize });
+      const ctx = createMockCtx();
+
+      for (const [name, fn] of Object.entries(admin)) {
+        await expect(getHandler(fn)(ctx, {}), name).rejects.toThrow(/Unauthorized/);
+        expect(authorize).toHaveBeenLastCalledWith(ctx, { operation: name });
+      }
+      expect(ctx.runQuery).not.toHaveBeenCalled();
+      expect(ctx.runMutation).not.toHaveBeenCalled();
+      expect(ctx.runAction).not.toHaveBeenCalled();
+    });
+
+    it("propagates errors thrown by authorize", async () => {
+      const admin = client.adminApi({
+        authorize: async () => {
+          throw new Error("not an admin");
+        },
+      });
+      await expect(getHandler(admin.refreshToken)(createMockCtx(), {})).rejects.toThrow(
+        "not an admin",
+      );
+    });
+
+    it("masks the client secret in getProvider", async () => {
+      const admin = client.adminApi(allowAll);
+      const result = await getHandler(admin.getProvider)(createMockCtx(), { provider: "google" });
+      expect(result.clientSecret).toBe("****cret");
+      expect(JSON.stringify(result)).not.toContain("google-client-secret");
+    });
+
+    it("rejects a getAuthorizationUrl redirectUri that is not the app callback", async () => {
+      const admin = client.adminApi(allowAll);
+      const ctx = createMockCtx();
+      await expect(
+        getHandler(admin.getAuthorizationUrl)(ctx, {
+          userId: "u1",
+          provider: "google",
+          redirectUri: "https://attacker.example/steal",
+        }),
+      ).rejects.toThrow(/does not match/);
+      expect(ctx.runMutation).not.toHaveBeenCalled();
+    });
+  });
+
   describe("refreshToken handler", () => {
     it("serializes provider config and delegates to getValidToken", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       ctx.runAction.mockResolvedValue({
         success: true,
@@ -385,7 +435,7 @@ describe("OAuthClient.adminApi", () => {
     });
 
     it("propagates error-shaped results without throwing", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       ctx.runAction.mockResolvedValue({
         success: false,
@@ -400,7 +450,7 @@ describe("OAuthClient.adminApi", () => {
     });
 
     it("throws when provider is not in app config", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       const handler = getHandler(admin.refreshToken);
       await expect(handler(ctx, { userId: "u1", provider: "ghost" })).rejects.toThrow(
@@ -411,7 +461,7 @@ describe("OAuthClient.adminApi", () => {
 
   describe("revokeAndDeleteConnection handler", () => {
     it("serializes provider config and delegates to component action", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       ctx.runAction.mockResolvedValue({ revoked: true });
 
@@ -433,7 +483,7 @@ describe("OAuthClient.adminApi", () => {
     });
 
     it("throws when provider is not in app config", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       const handler = getHandler(admin.revokeAndDeleteConnection);
       await expect(handler(ctx, { userId: "u1", provider: "ghost" })).rejects.toThrow(
@@ -444,7 +494,7 @@ describe("OAuthClient.adminApi", () => {
 
   describe("testProviderApi handler", () => {
     it("serializes provider config and delegates for userinfo test", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       ctx.runAction.mockResolvedValue({ success: true, data: { email: "user@gmail.com" } });
 
@@ -469,7 +519,7 @@ describe("OAuthClient.adminApi", () => {
     });
 
     it("forwards testConfig for config-driven API tests", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       ctx.runAction.mockResolvedValue({ success: true, data: [] });
 
@@ -492,7 +542,7 @@ describe("OAuthClient.adminApi", () => {
     });
 
     it("propagates failure results without throwing", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       ctx.runAction.mockResolvedValue({
         success: false,
@@ -510,7 +560,7 @@ describe("OAuthClient.adminApi", () => {
     });
 
     it("throws when provider is not in app config", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       const handler = getHandler(admin.testProviderApi);
       await expect(
@@ -521,7 +571,7 @@ describe("OAuthClient.adminApi", () => {
 
   describe("checkProviderHealth handler", () => {
     it("delegates with optional provider", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       const results = [{ provider: "google", status: "ok", checks: [] }];
       ctx.runAction.mockResolvedValue(results);
@@ -537,7 +587,7 @@ describe("OAuthClient.adminApi", () => {
     });
 
     it("passes undefined provider for checking all", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       ctx.runAction.mockResolvedValue([]);
 
@@ -618,14 +668,14 @@ describe("adminApi().listAllConnectionsPaginated", () => {
   it("is registered as a query", () => {
     const component = createMockComponent();
     const client = new OAuthClient(component, { siteUrl: "https://test.convex.site" });
-    const admin = client.adminApi();
+    const admin = client.adminApi(allowAll);
     expect((admin.listAllConnectionsPaginated as any).isQuery).toBe(true);
   });
 
   it("delegates to component with paginationOpts", async () => {
     const component = createMockComponent();
     const client = new OAuthClient(component, { siteUrl: "https://test.convex.site" });
-    const admin = client.adminApi();
+    const admin = client.adminApi(allowAll);
     const ctx = createMockCtx();
     ctx.runQuery.mockResolvedValue({ page: [], isDone: true, continueCursor: "" });
 

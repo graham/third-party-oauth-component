@@ -1,6 +1,6 @@
 import { useConvexAuth } from "convex/react";
 import { ReactNode } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate } from "react-router";
 
 export function ProtectedRoute({ children }: { children: ReactNode }) {
   const { isLoading, isAuthenticated } = useConvexAuth();

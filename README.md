@@ -67,11 +67,12 @@ zero ceremony while multi-account integrations remain explicit and safe.
 
 ## Package exports
 
-| Import path                          | What it gives you                                                |
-| ------------------------------------ | ---------------------------------------------------------------- |
-| `third-party-oauth`                  | `OAuthClient` class, error types, `SHAREABLE_STATE_TTL_MS`       |
-| `third-party-oauth/react`            | `OAuthAdminPanel` component, `PROVIDER_PRESETS`, types           |
-| `third-party-oauth/convex.config`    | Convex component definition (use in `convex/convex.config.ts`)   |
+| Import path                       | What it gives you                                              |
+| --------------------------------- | -------------------------------------------------------------- |
+| `third-party-oauth`               | `OAuthClient` class, error types, `SHAREABLE_STATE_TTL_MS`     |
+| `third-party-oauth/react`         | `OAuthAdminPanel` component, `PROVIDER_PRESETS`, types         |
+| `third-party-oauth/convex.config` | Convex component definition (use in `convex/convex.config.ts`) |
+| `third-party-oauth/test`          | `register(t)` helper for `convex-test` integration tests       |
 
 ---
 
@@ -87,7 +88,8 @@ yarn add third-party-oauth
 
 Peer dependencies (must already be installed in your app):
 
-- `convex` `^1.30.0`
+- Node.js `>=22`
+- `convex` `^1.35.0`
 - `react` and `react-dom` `^18 || ^19` (only required if you use
   `third-party-oauth/react`; declared optional)
 
@@ -138,6 +140,7 @@ Create the `OAuthClient` instance. This file is imported by other Convex files.
 
 ```ts
 import { OAuthClient } from "third-party-oauth";
+
 import { components } from "./_generated/api";
 
 export const oauthClient = new OAuthClient(components.thirdPartyOAuth, {
@@ -181,6 +184,7 @@ alongside the existing routes — do **not** overwrite it.
 
 ```ts
 import { httpRouter } from "convex/server";
+
 import { oauthClient } from "./oauthSetup";
 
 const http = httpRouter();
@@ -195,6 +199,7 @@ If you set `usePerProviderCallbacks: true` in `oauthSetup.ts`, use this instead:
 
 ```ts
 import { httpRouter } from "convex/server";
+
 import { oauthClient } from "./oauthSetup";
 
 const http = httpRouter();
@@ -213,7 +218,14 @@ export default http;
 Re-export the admin API. The React admin panel calls these; they are also
 useful for programmatic admin tasks.
 
+These are public Convex endpoints that can read access tokens, mint
+authorization URLs for any user, and delete connections, so `adminApi()`
+requires an `authorize` hook. It runs before every admin function; throw or
+return `false` to reject the call.
+
 ```ts
+import { getAuthUserId } from "@convex-dev/auth/server";
+
 import { oauthClient } from "./oauthSetup";
 
 export const {
@@ -234,7 +246,14 @@ export const {
   // Backwards-compat: present but always throws "config-managed" if called.
   // Required only if you use a pre-config-managed admin panel build.
   registerProvider,
-} = oauthClient.adminApi();
+} = oauthClient.adminApi({
+  authorize: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) return false;
+    // Check your own admin role here, e.g. via ctx.runQuery(internal.users.isAdmin, ...).
+    return true;
+  },
+});
 ```
 
 If you do not use the React admin panel, you can pick a smaller subset — only
@@ -255,10 +274,10 @@ export the functions you actually invoke from the client.
 The component itself reads only what is referenced via `env:` in your provider
 configs, plus the standard Convex `CONVEX_SITE_URL`.
 
-| Variable                                  | Where it is read                                           | Notes                                         |
-| ----------------------------------------- | ---------------------------------------------------------- | --------------------------------------------- |
-| `CONVEX_SITE_URL`                         | `siteUrl` option (recommended pattern)                     | Set automatically by Convex in production.    |
-| Any value of the form `env:FOO`           | `clientId`, `clientSecret`, etc. in provider config        | Resolved when the provider is actually used.  |
+| Variable                        | Where it is read                                    | Notes                                        |
+| ------------------------------- | --------------------------------------------------- | -------------------------------------------- |
+| `CONVEX_SITE_URL`               | `siteUrl` option (recommended pattern)              | Set automatically by Convex in production.   |
+| Any value of the form `env:FOO` | `clientId`, `clientSecret`, etc. in provider config | Resolved when the provider is actually used. |
 
 Set provider secrets per-deployment:
 
@@ -422,6 +441,7 @@ database writes.
 ```ts
 // convex/oauthSetup.ts
 import { OAuthClient } from "third-party-oauth";
+
 import { components } from "./_generated/api";
 
 export const oauthClient = new OAuthClient(components.thirdPartyOAuth, {
@@ -447,19 +467,19 @@ export const oauthClient = new OAuthClient(components.thirdPartyOAuth, {
 
 **Provider config fields:**
 
-| Field                   | Type                          | Required | Description                                                          |
-| ----------------------- | ----------------------------- | -------- | -------------------------------------------------------------------- |
-| `provider`              | `string`                      | yes      | Provider name; must match the key in the `providers` object.         |
-| `clientId`              | `string` or `"env:NAME"`      | yes      | OAuth client ID.                                                     |
-| `clientSecret`          | `string` or `"env:NAME"`      | yes      | OAuth client secret.                                                 |
-| `authorizationEndpoint` | `string` URL                  | yes      | Where the user is redirected to authorize.                           |
-| `tokenEndpoint`         | `string` URL                  | yes      | Where the auth code is exchanged for tokens.                         |
-| `refreshEndpoint`       | `string` URL                  | no       | Defaults to `tokenEndpoint`.                                         |
-| `revokeEndpoint`        | `string` URL                  | no       | Used by `revokeAndDisconnect` / `revokeAndDeleteConnection`.         |
-| `userInfoEndpoint`      | `string` URL                  | no       | Hit during callback to populate `accountEmail` / `accountId`.        |
-| `defaultScopes`         | `string[]`                    | yes      | Used when the caller does not pass `scopes`.                         |
-| `usePKCE`               | `boolean`                     | no       | Enable RFC 7636 S256 PKCE. Strongly recommended when supported.      |
-| `extraAuthParams`       | `Record<string, string>`      | no       | Extra query params on the authorization URL (`prompt`, `access_type`, ...). |
+| Field                   | Type                     | Required | Description                                                                 |
+| ----------------------- | ------------------------ | -------- | --------------------------------------------------------------------------- |
+| `provider`              | `string`                 | yes      | Provider name; must match the key in the `providers` object.                |
+| `clientId`              | `string` or `"env:NAME"` | yes      | OAuth client ID.                                                            |
+| `clientSecret`          | `string` or `"env:NAME"` | yes      | OAuth client secret.                                                        |
+| `authorizationEndpoint` | `string` URL             | yes      | Where the user is redirected to authorize.                                  |
+| `tokenEndpoint`         | `string` URL             | yes      | Where the auth code is exchanged for tokens.                                |
+| `refreshEndpoint`       | `string` URL             | no       | Defaults to `tokenEndpoint`.                                                |
+| `revokeEndpoint`        | `string` URL             | no       | Used by `revokeAndDisconnect` / `revokeAndDeleteConnection`.                |
+| `userInfoEndpoint`      | `string` URL             | no       | Hit during callback to populate `accountEmail` / `accountId`.               |
+| `defaultScopes`         | `string[]`               | yes      | Used when the caller does not pass `scopes`.                                |
+| `usePKCE`               | `boolean`                | no       | Enable RFC 7636 S256 PKCE. Strongly recommended when supported.             |
+| `extraAuthParams`       | `Record<string, string>` | no       | Extra query params on the authorization URL (`prompt`, `access_type`, ...). |
 
 **Env-var resolution.** Any field value starting with `env:` is resolved from
 `process.env` at use time, e.g. `"env:GOOGLE_CLIENT_ID"` resolves to
@@ -501,9 +521,10 @@ Call this from a Convex mutation. The frontend redirects the browser to the
 returned URL.
 
 ```ts
+import { v } from "convex/values";
+
 // convex/myFeature.ts
 import { mutation } from "./_generated/server";
-import { v } from "convex/values";
 import { oauthClient } from "./oauthSetup";
 
 export const startGoogleConnect = mutation({
@@ -550,9 +571,10 @@ Call this from a Convex **action** (it makes outbound HTTP requests to refresh
 expired tokens).
 
 ```ts
+import { v } from "convex/values";
+
 // convex/myFeature.ts
 import { action } from "./_generated/server";
-import { v } from "convex/values";
 import { oauthClient } from "./oauthSetup";
 
 export const fetchCalendar = action({
@@ -571,10 +593,9 @@ export const fetchCalendar = action({
       throw new Error(`OAuth: ${result.errorCode}: ${result.error}`);
     }
 
-    const res = await fetch(
-      "https://www.googleapis.com/calendar/v3/calendars/primary/events",
-      { headers: { Authorization: `Bearer ${result.accessToken}` } },
-    );
+    const res = await fetch("https://www.googleapis.com/calendar/v3/calendars/primary/events", {
+      headers: { Authorization: `Bearer ${result.accessToken}` },
+    });
     return await res.json();
   },
 });
@@ -690,6 +711,7 @@ The component provides three primitives:
 ```ts
 // convex/http.ts
 import { httpRouter } from "convex/server";
+
 import { oauthClient } from "./oauthSetup";
 
 const http = httpRouter();
@@ -798,6 +820,7 @@ real provider APIs, and forcing a refresh.
 
 ```tsx
 import { OAuthAdminPanel } from "third-party-oauth/react";
+
 import { api } from "../convex/_generated/api";
 
 function OAuthAdmin() {
@@ -813,13 +836,13 @@ function OAuthAdmin() {
 
 **Props:**
 
-| Prop                       | Type                                              | Description                                                                                       |
-| -------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `api`                      | the object exported from `convex/oauthAdmin.ts`   | Required. Pass `api.oauthAdmin`.                                                                  |
-| `siteUrl`                  | `string`                                          | Optional. Your `CONVEX_SITE_URL`. Enables the redirect-URI display with copy button.              |
-| `usePerProviderCallbacks`  | `boolean`                                         | Optional. Must match the setting in `oauthSetup.ts`. Controls the displayed redirect URI format.  |
-| `className`                | `string`                                          | Optional. CSS class on the root `<div>`.                                                          |
-| `apiTestConfigs`           | per-provider object map (see below)               | Optional. Adds buttons that call provider APIs with the stored token to verify it works.          |
+| Prop                      | Type                                            | Description                                                                                      |
+| ------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `api`                     | the object exported from `convex/oauthAdmin.ts` | Required. Pass `api.oauthAdmin`.                                                                 |
+| `siteUrl`                 | `string`                                        | Optional. Your `CONVEX_SITE_URL`. Enables the redirect-URI display with copy button.             |
+| `usePerProviderCallbacks` | `boolean`                                       | Optional. Must match the setting in `oauthSetup.ts`. Controls the displayed redirect URI format. |
+| `className`               | `string`                                        | Optional. CSS class on the root `<div>`.                                                         |
+| `apiTestConfigs`          | per-provider object map (see below)             | Optional. Adds buttons that call provider APIs with the stored token to verify it works.         |
 
 **Tabs:**
 
@@ -862,6 +885,7 @@ the constructor:
 ```ts
 // convex/oauthSetup.ts
 import { OAuthClient } from "third-party-oauth";
+
 import { components } from "./_generated/api";
 import providers from "./thirdparty.config.json" assert { type: "json" };
 
@@ -904,21 +928,21 @@ appear in the Convex dashboard logs even if the caller swallows them.
 
 **`OAuthErrorCode` values:**
 
-| Code                          | Meaning                                                                                          |
-| ----------------------------- | ------------------------------------------------------------------------------------------------ |
-| `PROVIDER_NOT_FOUND`          | Caller named a provider that is not in `providers` in `oauthSetup.ts`.                          |
-| `STATE_INVALID`               | Callback's `state` is unknown / consumed / expired. Likely CSRF, replay, or browser back-button. |
-| `CALLBACK_MISSING_PARAMS`     | The provider redirected to the callback without a `code` or `state` parameter.                  |
-| `CALLBACK_PROVIDER_ERROR`     | The provider redirected with `error=...` (user denied, scope rejected, etc.).                   |
-| `TOKEN_EXCHANGE_FAILED`       | Provider rejected the auth code at `tokenEndpoint`.                                             |
-| `TOKEN_REFRESH_FAILED`        | Provider rejected the refresh token; the user typically must reconnect.                         |
-| `TOKEN_NOT_FOUND`             | No stored token for `(userId, provider)`. User needs to connect.                                |
-| `TOKEN_EXPIRED_NO_REFRESH`    | Stored token is expired and no refresh token is available.                                      |
-| `TOKEN_REFRESH_IN_PROGRESS`   | Concurrent refresh detected; retry shortly. Single-flight lock is doing its job.                |
-| `AMBIGUOUS_ACCOUNT`           | Multi-account user; caller did not pass `accountEmail`.                                         |
-| `REVOKE_FAILED`               | Provider rejected the revoke request.                                                           |
-| `INVALID_CONFIGURATION`       | Provider config is malformed (e.g., bad redirect target).                                       |
-| `RATE_LIMITED`                | The optional `rateLimit.check` hook returned `false`.                                           |
+| Code                        | Meaning                                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------------------ |
+| `PROVIDER_NOT_FOUND`        | Caller named a provider that is not in `providers` in `oauthSetup.ts`.                           |
+| `STATE_INVALID`             | Callback's `state` is unknown / consumed / expired. Likely CSRF, replay, or browser back-button. |
+| `CALLBACK_MISSING_PARAMS`   | The provider redirected to the callback without a `code` or `state` parameter.                   |
+| `CALLBACK_PROVIDER_ERROR`   | The provider redirected with `error=...` (user denied, scope rejected, etc.).                    |
+| `TOKEN_EXCHANGE_FAILED`     | Provider rejected the auth code at `tokenEndpoint`.                                              |
+| `TOKEN_REFRESH_FAILED`      | Provider rejected the refresh token; the user typically must reconnect.                          |
+| `TOKEN_NOT_FOUND`           | No stored token for `(userId, provider)`. User needs to connect.                                 |
+| `TOKEN_EXPIRED_NO_REFRESH`  | Stored token is expired and no refresh token is available.                                       |
+| `TOKEN_REFRESH_IN_PROGRESS` | Concurrent refresh detected; retry shortly. Single-flight lock is doing its job.                 |
+| `AMBIGUOUS_ACCOUNT`         | Multi-account user; caller did not pass `accountEmail`.                                          |
+| `REVOKE_FAILED`             | Provider rejected the revoke request.                                                            |
+| `INVALID_CONFIGURATION`     | Provider config is malformed (e.g., bad redirect target).                                        |
+| `RATE_LIMITED`              | The optional `rateLimit.check` hook returned `false`.                                            |
 
 **`getValidToken` does not throw** for expected failures. It returns
 `{ success: false, error, errorCode, provider }` with `errorCode` narrowed to
@@ -961,19 +985,20 @@ return `false` to reject. On rejection the client throws `OAuthError` with
 Example with [`@convex-dev/rate-limiter`](https://www.npmjs.com/package/@convex-dev/rate-limiter):
 
 ```ts
+import { RateLimiter, MINUTE } from "@convex-dev/rate-limiter";
 // convex/oauthSetup.ts
 import { OAuthClient } from "third-party-oauth";
-import { RateLimiter, MINUTE } from "@convex-dev/rate-limiter";
+
 import { components } from "./_generated/api";
 
 const limiter = new RateLimiter(components.rateLimiter, {
   oauthAuthorize: { kind: "fixed window", rate: 30, period: MINUTE },
-  oauthCallback:  { kind: "fixed window", rate: 60, period: MINUTE },
+  oauthCallback: { kind: "fixed window", rate: 60, period: MINUTE },
 });
 
 export const oauthClient = new OAuthClient(components.thirdPartyOAuth, {
   siteUrl: process.env.CONVEX_SITE_URL!,
-  providers: { /* ... */ },
+  providers: {/* ... */},
   rateLimit: {
     check: async (ctx, { userId, operation }) => {
       const name = operation === "authorizationUrl" ? "oauthAuthorize" : "oauthCallback";
@@ -997,40 +1022,40 @@ stored where.
 
 **`oauthTokens`** — one row per `(userId, provider, accountEmail)`:
 
-| Field                  | Type                | Notes                                                 |
-| ---------------------- | ------------------- | ----------------------------------------------------- |
-| `userId`               | `string`            | Your app's user identifier (any string).              |
-| `provider`             | `string`            | Matches a key in your `providers` config.             |
-| `accountEmail`         | `string?`           | Populated from `userInfoEndpoint` when available.     |
-| `accountId`            | `string?`           | Provider-specific account ID, when available.        |
-| `accessToken`          | `string`            | Bearer token.                                         |
-| `refreshToken`         | `string?`           | When the provider returns one.                        |
-| `tokenType`            | `string`            | Usually `"Bearer"`.                                   |
-| `scope`                | `string`            | Granted scope, space-separated.                       |
-| `expiresAt`            | `number`            | Epoch ms.                                             |
-| `webhookChannelId`     | `string?`           | Set via `updateWebhookInfo`.                          |
-| `webhookExpiration`    | `number?`           | Epoch ms.                                             |
-| `webhookCursor`        | `string?`           | Opaque incremental-sync cursor, set via `updateWebhookCursor` (Gmail `historyId`, Calendar `syncToken`, ...). Never interpreted by the component. |
-| `refreshAttemptedAt`   | `number?`           | Single-flight lock timestamp.                         |
-| `lastRefreshError`     | `string?`           | Scrubbed of token-like values.                        |
-| `lastRefreshErrorAt`   | `number?`           |                                                       |
-| `rawTokenResponse`     | `string?`           | No longer written; kept for backwards-compat reads.   |
+| Field                | Type      | Notes                                                                                                                                             |
+| -------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `userId`             | `string`  | Your app's user identifier (any string).                                                                                                          |
+| `provider`           | `string`  | Matches a key in your `providers` config.                                                                                                         |
+| `accountEmail`       | `string?` | Populated from `userInfoEndpoint` when available.                                                                                                 |
+| `accountId`          | `string?` | Provider-specific account ID, when available.                                                                                                     |
+| `accessToken`        | `string`  | Bearer token.                                                                                                                                     |
+| `refreshToken`       | `string?` | When the provider returns one.                                                                                                                    |
+| `tokenType`          | `string`  | Usually `"Bearer"`.                                                                                                                               |
+| `scope`              | `string`  | Granted scope, space-separated.                                                                                                                   |
+| `expiresAt`          | `number`  | Epoch ms.                                                                                                                                         |
+| `webhookChannelId`   | `string?` | Set via `updateWebhookInfo`.                                                                                                                      |
+| `webhookExpiration`  | `number?` | Epoch ms.                                                                                                                                         |
+| `webhookCursor`      | `string?` | Opaque incremental-sync cursor, set via `updateWebhookCursor` (Gmail `historyId`, Calendar `syncToken`, ...). Never interpreted by the component. |
+| `refreshAttemptedAt` | `number?` | Single-flight lock timestamp.                                                                                                                     |
+| `lastRefreshError`   | `string?` | Scrubbed of token-like values.                                                                                                                    |
+| `lastRefreshErrorAt` | `number?` |                                                                                                                                                   |
+| `rawTokenResponse`   | `string?` | No longer written; kept for backwards-compat reads.                                                                                               |
 
 **`oauthStates`** — ephemeral CSRF state tokens, one per in-flight authorization.
 Cleaned up by a built-in cron when expired.
 
-| Field            | Type        | Notes                                                  |
-| ---------------- | ----------- | ------------------------------------------------------ |
-| `state`          | `string`    | 256-bit random.                                        |
-| `userId`         | `string`    | The user the resulting token will be stored under.     |
-| `provider`       | `string`    |                                                        |
-| `scopes`         | `string`    | Comma-separated.                                       |
-| `redirectUri`    | `string`    | Mirror of what was sent to the provider.               |
-| `codeVerifier`   | `string?`   | Set when `usePKCE` is true.                            |
-| `metadata`       | `string?`   | Caller-supplied opaque payload.                        |
-| `providerConfig` | `string`    | Snapshot of the provider config at authorize time.     |
-| `loginHint`      | `string?`   | Sanitized; ASCII control chars stripped, capped at 256. |
-| `expiresAt`      | `number`    | Epoch ms; 10 min default, up to 24 hr via `stateTtlMs`. |
+| Field            | Type      | Notes                                                   |
+| ---------------- | --------- | ------------------------------------------------------- |
+| `state`          | `string`  | 256-bit random.                                         |
+| `userId`         | `string`  | The user the resulting token will be stored under.      |
+| `provider`       | `string`  |                                                         |
+| `scopes`         | `string`  | Comma-separated.                                        |
+| `redirectUri`    | `string`  | Mirror of what was sent to the provider.                |
+| `codeVerifier`   | `string?` | Set when `usePKCE` is true.                             |
+| `metadata`       | `string?` | Caller-supplied opaque payload.                         |
+| `providerConfig` | `string`  | Snapshot of the provider config at authorize time.      |
+| `loginHint`      | `string?` | Sanitized; ASCII control chars stripped, capped at 256. |
+| `expiresAt`      | `number`  | Epoch ms; 10 min default, up to 24 hr via `stateTtlMs`. |
 
 ---
 
@@ -1040,42 +1065,42 @@ Constructor: `new OAuthClient(component, options)`.
 
 **`OAuthClientOptions`:**
 
-| Property                   | Type                        | Required | Default              | Description                                                              |
-| -------------------------- | --------------------------- | -------- | -------------------- | ------------------------------------------------------------------------ |
-| `siteUrl`                  | `string`                    | yes      | —                    | Convex HTTP-actions URL (`CONVEX_SITE_URL`).                             |
-| `providers`                | `OAuthProviderConfigs`      | yes      | —                    | Map of provider configs. Required for any flow that uses a provider.    |
-| `callbackPath`             | `string`                    | no       | `"/oauth/callback"`  | Path for the shared callback route.                                      |
-| `afterCallbackRedirectUrl` | `string`                    | no       | `siteUrl`            | Post-callback redirect. `{provider}` is replaced at runtime.            |
-| `usePerProviderCallbacks`  | `boolean`                   | no       | `false`              | Use `/oauth/{provider}/callback` instead of the shared callback path.   |
-| `rateLimit`                | `RateLimitHook`             | no       | none                 | Pre-flight check for `authorizationUrl` and `callback` operations.      |
+| Property                   | Type                   | Required | Default             | Description                                                           |
+| -------------------------- | ---------------------- | -------- | ------------------- | --------------------------------------------------------------------- |
+| `siteUrl`                  | `string`               | yes      | —                   | Convex HTTP-actions URL (`CONVEX_SITE_URL`).                          |
+| `providers`                | `OAuthProviderConfigs` | yes      | —                   | Map of provider configs. Required for any flow that uses a provider.  |
+| `callbackPath`             | `string`               | no       | `"/oauth/callback"` | Path for the shared callback route.                                   |
+| `afterCallbackRedirectUrl` | `string`               | no       | `siteUrl`           | Post-callback redirect. `{provider}` is replaced at runtime.          |
+| `usePerProviderCallbacks`  | `boolean`              | no       | `false`             | Use `/oauth/{provider}/callback` instead of the shared callback path. |
+| `rateLimit`                | `RateLimitHook`        | no       | none                | Pre-flight check for `authorizationUrl` and `callback` operations.    |
 
 **Methods:**
 
-| Method                                                | Convex context | Description                                                                          |
-| ----------------------------------------------------- | -------------- | ------------------------------------------------------------------------------------ |
-| `getAuthorizationUrl(ctx, args)`                      | mutation       | Generate auth URL to start the OAuth flow.                                           |
-| `getValidToken(ctx, args)`                            | action         | Get a valid access token, auto-refreshing when expired.                              |
-| `getTokenInfo(ctx, args)`                             | query          | Get connection info (no raw tokens).                                                 |
-| `listConnections(ctx, args)`                          | query          | List a user's connected providers (multiple entries per provider possible).          |
-| `listProviders(ctx)`                                  | query          | List configured providers (no secrets exposed).                                      |
-| `disconnect(ctx, args)`                               | mutation       | Remove a user's connection to a provider (and account, when given).                  |
-| `revokeAndDisconnect(ctx, args)`                      | action         | Revoke at the provider, then disconnect.                                             |
-| `listAllConnections(ctx, args?)`                      | query          | Admin: list all connections (optional `provider` filter).                            |
-| `listAllConnectionsPaginated(ctx, args)`              | query          | Admin: paginated variant for large deployments.                                      |
-| `getProviderStats(ctx)`                               | query          | Admin: per-provider aggregate stats.                                                 |
-| `checkProviderHealth(ctx, args?)`                     | action         | Validate provider config and reachability; surfaces missing env vars.                |
-| `getRedirectUri(provider?)`                           | sync           | Returns the redirect URI that the component will send.                               |
-| `registerRoutes(http, options?)`                      | sync           | Register the shared callback HTTP route on `convex/http.ts`.                         |
-| `registerProviderRoute(http, provider, options?)`     | sync           | Register a per-provider callback route.                                              |
-| `registerAllProviderRoutes(http, providers, options?)`| sync           | Register callback routes for multiple providers in one call.                         |
-| `handleOAuthCallback(ctx, request)`                   | action         | Handle a callback manually (advanced; the registration helpers wrap this).           |
-| `registerWebhookRoute(http, handler, options?)`       | sync           | Register a webhook receiver HTTP route.                                              |
-| `updateWebhookInfo(ctx, args)`                        | mutation       | Store webhook channel info on a connection.                                          |
-| `updateWebhookCursor(ctx, args)`                      | mutation       | Store an opaque incremental-sync cursor on a connection (Gmail `historyId`, ...).    |
-| `getTokenByWebhookChannel(ctx, args)`                 | query          | Look up a connection by webhook channel ID; returns `accountEmail`, `webhookCursor`. |
-| `adminApi()`                                          | sync           | Returns the bag of Convex function definitions used by the React admin panel.        |
+| Method                                                 | Convex context | Description                                                                          |
+| ------------------------------------------------------ | -------------- | ------------------------------------------------------------------------------------ |
+| `getAuthorizationUrl(ctx, args)`                       | mutation       | Generate auth URL to start the OAuth flow.                                           |
+| `getValidToken(ctx, args)`                             | action         | Get a valid access token, auto-refreshing when expired.                              |
+| `getTokenInfo(ctx, args)`                              | query          | Get connection info (no raw tokens).                                                 |
+| `listConnections(ctx, args)`                           | query          | List a user's connected providers (multiple entries per provider possible).          |
+| `listProviders(ctx)`                                   | query          | List configured providers (no secrets exposed).                                      |
+| `disconnect(ctx, args)`                                | mutation       | Remove a user's connection to a provider (and account, when given).                  |
+| `revokeAndDisconnect(ctx, args)`                       | action         | Revoke at the provider, then disconnect.                                             |
+| `listAllConnections(ctx, args?)`                       | query          | Admin: list all connections (optional `provider` filter).                            |
+| `listAllConnectionsPaginated(ctx, args)`               | query          | Admin: paginated variant for large deployments.                                      |
+| `getProviderStats(ctx)`                                | query          | Admin: per-provider aggregate stats.                                                 |
+| `checkProviderHealth(ctx, args?)`                      | action         | Validate provider config and reachability; surfaces missing env vars.                |
+| `getRedirectUri(provider?)`                            | sync           | Returns the redirect URI that the component will send.                               |
+| `registerRoutes(http, options?)`                       | sync           | Register the shared callback HTTP route on `convex/http.ts`.                         |
+| `registerProviderRoute(http, provider, options?)`      | sync           | Register a per-provider callback route.                                              |
+| `registerAllProviderRoutes(http, providers, options?)` | sync           | Register callback routes for multiple providers in one call.                         |
+| `handleOAuthCallback(ctx, request)`                    | action         | Handle a callback manually (advanced; the registration helpers wrap this).           |
+| `registerWebhookRoute(http, handler, options?)`        | sync           | Register a webhook receiver HTTP route.                                              |
+| `updateWebhookInfo(ctx, args)`                         | mutation       | Store webhook channel info on a connection.                                          |
+| `updateWebhookCursor(ctx, args)`                       | mutation       | Store an opaque incremental-sync cursor on a connection (Gmail `historyId`, ...).    |
+| `getTokenByWebhookChannel(ctx, args)`                  | query          | Look up a connection by webhook channel ID; returns `accountEmail`, `webhookCursor`. |
+| `adminApi({ authorize })`                              | sync           | Returns the bag of Convex function definitions used by the React admin panel.        |
 
-**`adminApi()` keys** (every key is a Convex function ready to re-export):
+**`adminApi({ authorize })` keys** (every key is a Convex function ready to re-export):
 
 `listProviders`, `getProvider`, `listAllConnections`, `listAllConnectionsPaginated`,
 `getProviderStats`, `getTokenInfo`, `registerProvider` (always throws —
@@ -1207,6 +1232,10 @@ responsibility.
 - **Open redirect.** `afterCallbackRedirectUrl` is app-configured, not
   request-derived — the component does not redirect to URLs taken from
   request parameters.
+- **Admin API.** `adminApi()` requires an `authorize` hook that gates every
+  admin function. `getProvider` returns a masked client secret, and
+  `getAuthorizationUrl` rejects any `redirectUri` other than the app's own
+  OAuth callback URL.
 
 ---
 
@@ -1220,13 +1249,25 @@ npm run test
 ```
 
 The suite covers PKCE, state-token lifecycle, refresh single-flight locking,
-multi-account routing, error scrubbing, and the rate-limit hook. It uses
-`convex-test` (no live Convex deployment required).
+multi-account routing, error scrubbing, and the rate-limit hook.
+`tests/component.test.ts` runs the real component functions against
+`convex-test`'s in-memory backend (no live Convex deployment required).
 
-**Type-check the build artifacts:**
+**Type-check source and tests:**
 
 ```bash
-npm run build
+npm run typecheck
+```
+
+**Testing your app with this component:** register it with `convex-test`
+through the `third-party-oauth/test` export:
+
+```ts
+import { convexTest } from "convex-test";
+import thirdPartyOAuthTest from "third-party-oauth/test";
+
+const t = convexTest(schema, modules);
+thirdPartyOAuthTest.register(t); // instance name defaults to "thirdPartyOAuth"
 ```
 
 **Format and lint:**

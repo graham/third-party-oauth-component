@@ -161,12 +161,7 @@ export interface RevokeAndDeleteResult {
 export interface OAuthAdminApi {
   listProviders: FunctionReference<"query", "public", Record<string, never>, ProviderInfo[]>;
   getProvider: FunctionReference<"query", "public", { provider: string }, ProviderDetail | null>;
-  listAllConnections: FunctionReference<
-    "query",
-    "public",
-    { provider?: string },
-    ConnectionInfo[]
-  >;
+  listAllConnections: FunctionReference<"query", "public", { provider?: string }, ConnectionInfo[]>;
   listAllConnectionsPaginated?: FunctionReference<
     "query",
     "public",

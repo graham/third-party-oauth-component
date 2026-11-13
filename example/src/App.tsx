@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router";
 
 import ConvexClientProvider from "./components/ConvexClientProvider";
 import { ProtectedRoute } from "./components/ProtectedRoute";

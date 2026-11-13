@@ -1,9 +1,9 @@
 import { cronJobs } from "convex/server";
 
-import { api } from "./_generated/api.js";
+import { internal } from "./_generated/api.js";
 
 const crons = cronJobs();
 
-crons.interval("cleanup expired oauth states", { minutes: 5 }, api.public.cleanupExpiredStates);
+crons.interval("cleanup expired oauth states", { minutes: 5 }, internal.states.cleanupExpired, {});
 
 export default crons;

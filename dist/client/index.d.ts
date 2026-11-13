@@ -1,9 +1,12 @@
 import { httpActionGeneric } from "convex/server";
-import type { api } from "../component/_generated/api.js";
+import type { Auth, RoutableMethod } from "convex/server";
+import type { ComponentApi } from "../component/_generated/component.js";
 import { type OAuthProviderConfigs } from "../providerConfig.js";
-import type { UseApi, RunQueryCtx, RunMutationCtx, RunActionCtx } from "./types.js";
+import type { RunQueryCtx, RunMutationCtx, RunActionCtx } from "./types.js";
 export type { RunQueryCtx, RunMutationCtx, RunActionCtx };
-export type ThirdPartyOAuthApi = UseApi<typeof api>;
+export type { ComponentApi };
+/** @deprecated Use `ComponentApi`. */
+export type ThirdPartyOAuthApi = ComponentApi;
 export { OAuthError } from "../component/errors.js";
 export type { OAuthErrorCode, OAuthErrorDetails } from "../component/errors.js";
 export type { OAuthProviderConfig, OAuthProviderConfigs } from "../providerConfig.js";
@@ -61,13 +64,38 @@ export interface RateLimitCheckArgs {
     provider?: string;
     operation: RateLimitOperation;
 }
+export type AdminOperation = "listProviders" | "getProvider" | "listAllConnections" | "listAllConnectionsPaginated" | "getProviderStats" | "getTokenInfo" | "registerProvider" | "removeProvider" | "getAuthorizationUrl" | "deleteConnection" | "revokeAndDeleteConnection" | "cleanupExpiredStates" | "checkProviderHealth" | "refreshToken" | "testProviderApi";
+/** Context available to the admin `authorize` hook in queries, mutations and actions. */
+export type AdminAuthCtx = RunQueryCtx & {
+    auth: Auth;
+};
+export interface AdminApiOptions {
+    /**
+     * Called before every admin function runs. The functions returned by
+     * `adminApi()` are public Convex endpoints that can read tokens, mint
+     * authorization URLs for any user, and delete connections, so this check
+     * is required. Throw, or return `false`, to reject the call.
+     *
+     * ```ts
+     * oauthClient.adminApi({
+     *   authorize: async (ctx) => {
+     *     const identity = await ctx.auth.getUserIdentity();
+     *     return identity?.email === process.env.ADMIN_EMAIL;
+     *   },
+     * });
+     * ```
+     */
+    authorize: (ctx: AdminAuthCtx, args: {
+        operation: AdminOperation;
+    }) => Promise<boolean | void>;
+}
 export interface RateLimitHook {
     check: (ctx: RunMutationCtx | RunActionCtx, args: RateLimitCheckArgs) => Promise<boolean>;
 }
 export declare class OAuthClient {
-    component: ThirdPartyOAuthApi;
+    component: ComponentApi;
     options: OAuthClientOptions;
-    constructor(component: ThirdPartyOAuthApi, options: OAuthClientOptions);
+    constructor(component: ComponentApi, options: OAuthClientOptions);
     private get providers();
     private get callbackPath();
     private get redirectUri();
@@ -176,7 +204,19 @@ export declare class OAuthClient {
         userId: string;
         provider: string;
         accountEmail?: string;
-    }): Promise<any>;
+    }): Promise<{
+        accountEmail?: string;
+        connected: true;
+        expiresAt: number;
+        scope: string;
+        webhookChannelId?: string;
+        webhookCursor?: string;
+    } | {
+        accountEmails: Array<string>;
+        error: true;
+        errorCode: "AMBIGUOUS_ACCOUNT";
+        message: string;
+    } | null>;
     /**
      * List all connected OAuth providers for a user.
      *
@@ -185,7 +225,14 @@ export declare class OAuthClient {
      */
     listConnections(ctx: RunQueryCtx, args: {
         userId: string;
-    }): Promise<any>;
+    }): Promise<{
+        accountEmail?: string;
+        accountId?: string;
+        connected: true;
+        expiresAt: number;
+        provider: string;
+        scope: string;
+    }[]>;
     /**
      * Disconnect a provider for a user.
      *
@@ -219,7 +266,15 @@ export declare class OAuthClient {
      */
     listAllConnections(ctx: RunQueryCtx, args?: {
         provider?: string;
-    }): Promise<any>;
+    }): Promise<{
+        accountEmail?: string;
+        accountId?: string;
+        expiresAt: number;
+        hasRefreshToken: boolean;
+        provider: string;
+        scope: string;
+        userId: string;
+    }[]>;
     /**
      * Paginated variant of listAllConnections. Prefer this when total token
      * counts may be large. Pass `paginationOpts` from `convex/server`'s
@@ -236,15 +291,29 @@ export declare class OAuthClient {
             maximumRowsRead?: number;
             maximumBytesRead?: number;
         };
-    }): Promise<any>;
+    }): Promise<{
+        continueCursor: string;
+        isDone: boolean;
+        page: Array<{
+            accountEmail?: string;
+            accountId?: string;
+            expiresAt: number;
+            hasRefreshToken: boolean;
+            provider: string;
+            scope: string;
+            userId: string;
+        }>;
+        pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+        splitCursor?: string | null;
+    }>;
     /**
      * Per-provider aggregate stats.
      */
     getProviderStats(ctx: RunQueryCtx): Promise<{
         provider: string;
-        totalConnections: any;
-        expiredCount: any;
-        withRefreshToken: any;
+        totalConnections: number;
+        expiredCount: number;
+        withRefreshToken: number;
     }[]>;
     /**
      * Returns a set of Convex function definitions that the consuming app
@@ -262,7 +331,7 @@ export declare class OAuthClient {
      * } = oauthClient.adminApi();
      * ```
      */
-    adminApi(): {
+    adminApi(adminOptions: AdminApiOptions): {
         listProviders: import("convex/server").RegisteredQuery<"public", {}, Promise<{
             provider: string;
             authorizationEndpoint: string;
@@ -296,7 +365,15 @@ export declare class OAuthClient {
         } | null>>;
         listAllConnections: import("convex/server").RegisteredQuery<"public", {
             provider?: string;
-        }, Promise<any>>;
+        }, Promise<{
+            accountEmail?: string;
+            accountId?: string;
+            expiresAt: number;
+            hasRefreshToken: boolean;
+            provider: string;
+            scope: string;
+            userId: string;
+        }[]>>;
         listAllConnectionsPaginated: import("convex/server").RegisteredQuery<"public", {
             paginationOpts: {
                 numItems: number;
@@ -305,24 +382,50 @@ export declare class OAuthClient {
                 maximumRowsRead?: number;
                 maximumBytesRead?: number;
             };
-        }, Promise<any>>;
+        }, Promise<{
+            continueCursor: string;
+            isDone: boolean;
+            page: Array<{
+                accountEmail?: string;
+                accountId?: string;
+                expiresAt: number;
+                hasRefreshToken: boolean;
+                provider: string;
+                scope: string;
+                userId: string;
+            }>;
+            pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+            splitCursor?: string | null;
+        }>>;
         getProviderStats: import("convex/server").RegisteredQuery<"public", {}, Promise<{
             provider: string;
-            totalConnections: any;
-            expiredCount: any;
-            withRefreshToken: any;
+            totalConnections: number;
+            expiredCount: number;
+            withRefreshToken: number;
         }[]>>;
         getTokenInfo: import("convex/server").RegisteredQuery<"public", {
             userId: string;
             provider: string;
             accountEmail?: string;
-        }, Promise<any>>;
+        }, Promise<{
+            accountEmail?: string;
+            connected: true;
+            expiresAt: number;
+            scope: string;
+            webhookChannelId?: string;
+            webhookCursor?: string;
+        } | {
+            accountEmails: Array<string>;
+            error: true;
+            errorCode: "AMBIGUOUS_ACCOUNT";
+            message: string;
+        } | null>>;
         registerProvider: import("convex/server").RegisteredMutation<"public", {
             provider?: string;
         }, Promise<never>>;
         removeProvider: import("convex/server").RegisteredMutation<"public", {
             provider: string;
-        }, Promise<any>>;
+        }, Promise<null>>;
         getAuthorizationUrl: import("convex/server").RegisteredMutation<"public", {
             userId: string;
             provider: string;
@@ -330,26 +433,48 @@ export declare class OAuthClient {
             redirectUri: string;
             metadata?: string;
             extraParams?: string;
-        }, Promise<any>>;
+        }, Promise<string>>;
         deleteConnection: import("convex/server").RegisteredMutation<"public", {
             userId: string;
             provider: string;
             accountEmail?: string;
-        }, Promise<any>>;
+        }, Promise<null>>;
         revokeAndDeleteConnection: import("convex/server").RegisteredAction<"public", {
             userId: string;
             provider: string;
             accountEmail?: string;
-        }, Promise<any>>;
-        cleanupExpiredStates: import("convex/server").RegisteredMutation<"public", {}, Promise<any>>;
+        }, Promise<{
+            accountEmails?: Array<string>;
+            deleted: boolean;
+            error?: string;
+            errorCode?: "AMBIGUOUS_ACCOUNT" | "REVOKE_FAILED";
+            revoked: boolean;
+        }>>;
+        cleanupExpiredStates: import("convex/server").RegisteredMutation<"public", {}, Promise<number>>;
         checkProviderHealth: import("convex/server").RegisteredAction<"public", {
             provider?: string;
-        }, Promise<any>>;
+        }, Promise<{
+            checks: Array<{
+                message: string;
+                name: string;
+                status: "pass" | "warn" | "fail";
+            }>;
+            provider: string;
+            status: "ok" | "warning" | "error";
+        }[]>>;
         refreshToken: import("convex/server").RegisteredAction<"public", {
             userId: string;
             provider: string;
             accountEmail?: string;
-        }, Promise<any>>;
+        }, Promise<{
+            accessToken: string;
+            expiresAt: number;
+            success: true;
+        } | {
+            error: string;
+            errorCode: "TOKEN_NOT_FOUND" | "AMBIGUOUS_ACCOUNT" | "TOKEN_EXPIRED_NO_REFRESH" | "PROVIDER_NOT_FOUND" | "TOKEN_REFRESH_IN_PROGRESS" | "TOKEN_REFRESH_FAILED";
+            success: false;
+        }>>;
         testProviderApi: import("convex/server").RegisteredAction<"public", {
             userId: string;
             provider: string;
@@ -362,7 +487,13 @@ export declare class OAuthClient {
                 extraHeaders?: Record<string, string>;
                 fieldValues?: Record<string, string>;
             };
-        }, Promise<any>>;
+        }, Promise<{
+            data: any;
+            success: true;
+        } | {
+            error: string;
+            success: false;
+        }>>;
     };
     updateWebhookInfo(ctx: RunMutationCtx, args: {
         userId: string;
@@ -388,7 +519,12 @@ export declare class OAuthClient {
     }): Promise<void>;
     getTokenByWebhookChannel(ctx: RunQueryCtx, args: {
         webhookChannelId: string;
-    }): Promise<any>;
+    }): Promise<{
+        accountEmail?: string;
+        provider: string;
+        userId: string;
+        webhookCursor?: string;
+    } | null>;
     /**
      * Validate the health of one or all registered OAuth providers.
      *
@@ -400,7 +536,15 @@ export declare class OAuthClient {
      */
     checkProviderHealth(ctx: RunActionCtx, args?: {
         provider?: string;
-    }): Promise<any>;
+    }): Promise<{
+        checks: Array<{
+            message: string;
+            name: string;
+            status: "pass" | "warn" | "fail";
+        }>;
+        provider: string;
+        status: "ok" | "warning" | "error";
+    }[]>;
     /**
      * Register the OAuth callback HTTP route.
      *
@@ -441,7 +585,7 @@ export declare class OAuthClient {
 type HttpRouter = {
     route: (opts: {
         path: string;
-        method: string;
+        method: RoutableMethod;
         handler: ReturnType<typeof httpActionGeneric>;
     }) => void;
 };

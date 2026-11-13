@@ -3,18 +3,11 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 
+import { formatExpiry, useNow } from "../../../../src/react/index";
 import { api } from "../../../convex/_generated/api";
 
-function formatExpiry(expiresAt: number) {
-  const diff = expiresAt - Date.now();
-  if (diff <= 0) return "Expired";
-  const mins = Math.floor(diff / 60_000);
-  const hours = Math.floor(mins / 60);
-  if (hours > 0) return `${hours}h ${mins % 60}m`;
-  return `${mins}m`;
-}
-
 export default function TokenAccess() {
+  const now = useNow();
   const connections = useQuery(api.oauth.queries.listMyConnections);
   const getValidToken = useAction(api.oauth.publicActions.getValidToken);
   const fetchProfile = useAction(api.oauth.publicActions.fetchGoogleProfile);
@@ -151,6 +144,8 @@ export default function TokenAccess() {
               <div className="text-xs text-muted-foreground animate-pulse">Loading...</div>
             ) : tokenInfo === null ? (
               <div className="text-xs text-muted-foreground">No token found for this account.</div>
+            ) : "error" in tokenInfo ? (
+              <div className="text-xs text-red-500">{tokenInfo.message}</div>
             ) : (
               <div className="space-y-1 text-xs">
                 <div>
@@ -171,12 +166,12 @@ export default function TokenAccess() {
                   <span className="text-muted-foreground">expiresAt:</span>{" "}
                   <span
                     className={
-                      tokenInfo.expiresAt < Date.now()
+                      tokenInfo.expiresAt < now
                         ? "text-red-500"
                         : "text-green-600 dark:text-green-400"
                     }
                   >
-                    {formatExpiry(tokenInfo.expiresAt)} (
+                    {formatExpiry(tokenInfo.expiresAt, now)} (
                     {new Date(tokenInfo.expiresAt).toLocaleTimeString()})
                   </span>
                 </div>
@@ -230,7 +225,7 @@ export default function TokenAccess() {
                     </div>
                     {tokenResult.expiresAt && (
                       <div className="text-green-600 dark:text-green-400">
-                        Expires: {formatExpiry(tokenResult.expiresAt)}
+                        Expires: {formatExpiry(tokenResult.expiresAt, now)}
                       </div>
                     )}
                   </div>

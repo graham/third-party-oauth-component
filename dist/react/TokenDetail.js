@@ -1,7 +1,8 @@
-import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
+import { Fragment as _Fragment, jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 import { useAction, useQuery } from "convex/react";
 import { useState, useMemo } from "react";
 import { getProviderApiTests, } from "./apiTestConfig.js";
+import { formatExpiry, useNow } from "./time.js";
 const FIELD_STYLE = {
     display: "block",
     width: "100%",
@@ -44,18 +45,6 @@ const BTN_PRIMARY_STYLE = {
     backgroundColor: "var(--oauth-btn-primary-bg, #2563eb)",
     color: "var(--oauth-btn-primary-text, #fff)",
 };
-function formatExpiry(expiresAt) {
-    const diff = expiresAt - Date.now();
-    if (diff < 0)
-        return "Expired";
-    if (diff < 60_000)
-        return "< 1 min";
-    if (diff < 3600_000)
-        return `${Math.round(diff / 60_000)} min`;
-    if (diff < 86400_000)
-        return `${Math.round(diff / 3600_000)} hr`;
-    return `${Math.round(diff / 86400_000)} days`;
-}
 function TestPanel({ actionRef, connection, tests }) {
     const testProviderApi = useAction(actionRef);
     const [running, setRunning] = useState(null);
@@ -199,6 +188,7 @@ function TestPanel({ actionRef, connection, tests }) {
                         }, children: JSON.stringify(result.data, null, 2) }))] }))] }));
 }
 function RefreshButton({ actionRef, connection }) {
+    const now = useNow();
     const refreshToken = useAction(actionRef);
     const [refreshing, setRefreshing] = useState(false);
     const [refreshResult, setRefreshResult] = useState(null);
@@ -235,18 +225,19 @@ function RefreshButton({ actionRef, connection }) {
                         ? "var(--oauth-badge-ok-text, #166534)"
                         : "var(--oauth-badge-error-text, #991b1b)",
                 }, children: refreshResult.success
-                    ? `Token refreshed. New expiry: ${refreshResult.expiresAt ? formatExpiry(refreshResult.expiresAt) : "unknown"}`
+                    ? `Token refreshed. New expiry: ${refreshResult.expiresAt ? formatExpiry(refreshResult.expiresAt, now) : "unknown"}`
                     : refreshResult.error }))] }));
 }
 // ============================================================================
 // Main component
 // ============================================================================
 export function TokenDetail({ api, connection, onBack, apiTestConfigs }) {
+    const now = useNow();
     const tokenInfo = useQuery(api.getTokenInfo, {
         userId: connection.userId,
         provider: connection.provider,
     });
-    const isExpired = connection.expiresAt < Date.now();
+    const isExpired = connection.expiresAt < now;
     const tests = getProviderApiTests(apiTestConfigs, connection.provider);
     return (_jsxs("div", { children: [_jsxs("div", { style: {
                     display: "flex",
@@ -265,7 +256,7 @@ export function TokenDetail({ api, connection, onBack, apiTestConfigs }) {
                             fontSize: "14px",
                             fontWeight: 600,
                             color: "var(--oauth-heading-text, #111)",
-                        }, children: "Connection Info" }), _jsxs("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", fontSize: "13px" }, children: [_jsxs("div", { children: [_jsx("span", { style: LABEL_STYLE, children: "User ID" }), _jsx("span", { style: { fontFamily: "monospace", fontSize: "12px", wordBreak: "break-all" }, children: connection.userId })] }), _jsxs("div", { children: [_jsx("span", { style: LABEL_STYLE, children: "Provider" }), _jsx("span", { children: connection.provider })] }), _jsxs("div", { children: [_jsx("span", { style: LABEL_STYLE, children: "Email" }), _jsx("span", { children: connection.accountEmail || "-" })] }), _jsxs("div", { children: [_jsx("span", { style: LABEL_STYLE, children: "Token Expiry" }), _jsx("span", { style: { color: isExpired ? "var(--oauth-badge-error-text, #991b1b)" : "inherit" }, children: formatExpiry(connection.expiresAt) })] }), _jsxs("div", { children: [_jsx("span", { style: LABEL_STYLE, children: "Refreshable" }), _jsx("span", { style: {
+                        }, children: "Connection Info" }), _jsxs("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", fontSize: "13px" }, children: [_jsxs("div", { children: [_jsx("span", { style: LABEL_STYLE, children: "User ID" }), _jsx("span", { style: { fontFamily: "monospace", fontSize: "12px", wordBreak: "break-all" }, children: connection.userId })] }), _jsxs("div", { children: [_jsx("span", { style: LABEL_STYLE, children: "Provider" }), _jsx("span", { children: connection.provider })] }), _jsxs("div", { children: [_jsx("span", { style: LABEL_STYLE, children: "Email" }), _jsx("span", { children: connection.accountEmail || "-" })] }), _jsxs("div", { children: [_jsx("span", { style: LABEL_STYLE, children: "Token Expiry" }), _jsx("span", { style: { color: isExpired ? "var(--oauth-badge-error-text, #991b1b)" : "inherit" }, children: formatExpiry(connection.expiresAt, now) })] }), _jsxs("div", { children: [_jsx("span", { style: LABEL_STYLE, children: "Refreshable" }), _jsx("span", { style: {
                                             color: connection.hasRefreshToken
                                                 ? "var(--oauth-badge-ok-text, #166534)"
                                                 : "var(--oauth-badge-error-text, #991b1b)",

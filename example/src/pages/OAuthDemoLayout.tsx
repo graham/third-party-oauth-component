@@ -1,5 +1,5 @@
 import { useConvexAuth } from "convex/react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useNavigate } from "react-router";
 
 const NAV_ITEMS = [
   {

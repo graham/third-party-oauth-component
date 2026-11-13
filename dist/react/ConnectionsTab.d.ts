@@ -1,3 +1,4 @@
+import React from "react";
 import type { ProviderApiTestConfigs } from "./apiTestConfig.js";
 import type { OAuthAdminApi, ConnectionInfo } from "./types.js";
 interface ConnectionsTabProps {
@@ -12,6 +13,6 @@ interface ConnectionsTabProps {
     onBackToList: () => void;
     onFilterProviderChange: (provider: string) => void;
 }
-export declare function ConnectionsTab({ api, apiTestConfigs, selectedConnection, filterProvider, onSelectConnection, onBackToList, onFilterProviderChange, }: ConnectionsTabProps): import("react/jsx-runtime").JSX.Element;
+export declare function ConnectionsTab({ api, apiTestConfigs, selectedConnection, filterProvider, onSelectConnection, onBackToList, onFilterProviderChange, }: ConnectionsTabProps): React.JSX.Element;
 export {};
 //# sourceMappingURL=ConnectionsTab.d.ts.map

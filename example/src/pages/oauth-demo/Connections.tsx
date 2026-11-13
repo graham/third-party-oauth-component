@@ -1,17 +1,10 @@
 import { useQuery } from "convex/react";
 
+import { formatExpiry, useNow } from "../../../../src/react/index";
 import { api } from "../../../convex/_generated/api";
 
-function formatExpiry(expiresAt: number) {
-  const diff = expiresAt - Date.now();
-  if (diff <= 0) return "Expired";
-  const mins = Math.floor(diff / 60_000);
-  const hours = Math.floor(mins / 60);
-  if (hours > 0) return `${hours}h ${mins % 60}m`;
-  return `${mins}m`;
-}
-
 export default function Connections() {
+  const now = useNow();
   const connections = useQuery(api.oauth.queries.listMyConnections);
 
   if (connections === undefined) {
@@ -88,12 +81,12 @@ export default function Connections() {
                       <span className="font-medium">Token expires:</span>{" "}
                       <span
                         className={
-                          conn.expiresAt < Date.now()
+                          conn.expiresAt < now
                             ? "text-red-500"
                             : "text-green-600 dark:text-green-400"
                         }
                       >
-                        {formatExpiry(conn.expiresAt)}
+                        {formatExpiry(conn.expiresAt, now)}
                       </span>
                     </div>
                   </div>

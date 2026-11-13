@@ -28,6 +28,7 @@ export default defineSchema({
   })
     .index("by_user_provider", ["userId", "provider"])
     .index("by_user_provider_account", ["userId", "provider", "accountEmail"])
+    .index("by_provider", ["provider"])
     .index("by_webhook_channel", ["webhookChannelId"]),
 
   // Ephemeral CSRF state tokens for the OAuth authorization flow.
@@ -45,5 +46,6 @@ export default defineSchema({
     loginHint: v.optional(v.string()),
   })
     .index("by_state", ["state"])
-    .index("by_expires", ["expiresAt"]),
+    .index("by_expires", ["expiresAt"])
+    .index("by_provider", ["provider"]),
 });

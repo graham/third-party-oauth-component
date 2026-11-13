@@ -29,8 +29,11 @@ function createMockComponent() {
   } as any;
 }
 
+const allowAll = { authorize: async () => true };
+
 function createMockCtx() {
   return {
+    auth: { getUserIdentity: vi.fn(async () => null) },
     runQuery: vi.fn(),
     runMutation: vi.fn(),
     runAction: vi.fn(),
@@ -174,12 +177,12 @@ describe("adminApi().revokeAndDeleteConnection", () => {
   });
 
   it("is registered as an action", () => {
-    const admin = client.adminApi();
+    const admin = client.adminApi(allowAll);
     expect((admin.revokeAndDeleteConnection as any).isAction).toBe(true);
   });
 
   it("delegates to component action with serialized config", async () => {
-    const admin = client.adminApi();
+    const admin = client.adminApi(allowAll);
     const ctx = createMockCtx();
     ctx.runAction.mockResolvedValue({ revoked: true, deleted: true });
 
@@ -195,7 +198,7 @@ describe("adminApi().revokeAndDeleteConnection", () => {
   });
 
   it("throws for unknown provider", async () => {
-    const admin = client.adminApi();
+    const admin = client.adminApi(allowAll);
     const ctx = createMockCtx();
 
     const handler = getHandler(admin.revokeAndDeleteConnection);
@@ -205,7 +208,7 @@ describe("adminApi().revokeAndDeleteConnection", () => {
   });
 
   it("passes through revoked=false result from component", async () => {
-    const admin = client.adminApi();
+    const admin = client.adminApi(allowAll);
     const ctx = createMockCtx();
     ctx.runAction.mockResolvedValue({ revoked: false, deleted: true });
 
@@ -217,7 +220,7 @@ describe("adminApi().revokeAndDeleteConnection", () => {
   });
 
   it("passes through AMBIGUOUS_ACCOUNT result shape from component", async () => {
-    const admin = client.adminApi();
+    const admin = client.adminApi(allowAll);
     const ctx = createMockCtx();
     ctx.runAction.mockResolvedValue({
       revoked: false,
@@ -239,7 +242,7 @@ describe("adminApi().revokeAndDeleteConnection", () => {
   });
 
   it("passes through REVOKE_FAILED result shape from component", async () => {
-    const admin = client.adminApi();
+    const admin = client.adminApi(allowAll);
     const ctx = createMockCtx();
     ctx.runAction.mockResolvedValue({
       revoked: false,

@@ -22,6 +22,14 @@
       "@convex-dev/component-source": "./src/component/convex.config.ts",
       "types": "./dist/component/convex.config.d.ts",
       "default": "./dist/component/convex.config.js"
+    },
+    "./test": {
+      "@convex-dev/component-source": "./src/test.ts",
+      "types": "./dist/test.d.ts",
+      "default": "./dist/test.js"
+    },
+    "./_generated/component.js": {
+      "types": "./dist/component/_generated/component.d.ts"
     }
   },
   "scripts": {
@@ -32,23 +40,26 @@
     "fmt:check": "oxfmt --check",
     "lint": "oxlint",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "typecheck": "tsc -p tsconfig.test.json"
   },
   "devDependencies": {
-    "@types/node": "^25.4.0",
-    "@types/react": "^19.2.14",
-    "@types/react-dom": "^19.2.3",
-    "convex": "^1.34.0",
-    "oxc-transform": "^0.118.0",
-    "oxfmt": "^0.39.0",
-    "oxlint": "^1.54.0",
-    "react": "^19.2.4",
-    "react-dom": "^19.2.4",
-    "typescript": "^5.7.0",
-    "vitest": "^4.0.18"
+    "@edge-runtime/vm": "^5.0.0",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "convex": "^1.50.0",
+    "convex-test": "^0.0.71",
+    "oxfmt": "^0.78.0",
+    "oxlint": "^1.93.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.0"
   },
   "peerDependencies": {
-    "convex": "^1.30.0",
+    "convex": "^1.35.0",
+    "convex-test": ">=0.0.71",
     "react": "^18.0.0 || ^19.0.0",
     "react-dom": "^18.0.0 || ^19.0.0"
   },
@@ -58,6 +69,12 @@
     },
     "react-dom": {
       "optional": true
+    },
+    "convex-test": {
+      "optional": true
     }
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

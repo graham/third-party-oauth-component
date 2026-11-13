@@ -56,15 +56,15 @@ export declare const listProviders: import("convex/server").RegisteredQuery<"pub
  * and returns the full URL the user should be redirected to.
  */
 export declare const getAuthorizationUrl: import("convex/server").RegisteredMutation<"public", {
-    scopes?: string[] | undefined;
-    metadata?: string | undefined;
-    loginHint?: string | undefined;
     extraParams?: string | undefined;
-    stateTtlMs?: number | undefined;
-    userId: string;
+    loginHint?: string | undefined;
+    metadata?: string | undefined;
     provider: string;
     providerConfig: string;
     redirectUri: string;
+    scopes?: string[] | undefined;
+    stateTtlMs?: number | undefined;
+    userId: string;
 }, Promise<string>>;
 /**
  * Validate and consume a CSRF state token. Returns the state data or null.
@@ -87,8 +87,8 @@ export declare const validateAndConsumeState: import("convex/server").Registered
  * token endpoint (and optionally userinfo endpoint).
  */
 export declare const exchangeCodeForTokens: import("convex/server").RegisteredAction<"public", {
-    state: string;
     code: string;
+    state: string;
 }, Promise<{
     success: boolean;
     error?: string;
@@ -105,32 +105,34 @@ export declare const exchangeCodeForTokens: import("convex/server").RegisteredAc
  */
 export declare const getValidToken: import("convex/server").RegisteredAction<"public", {
     accountEmail?: string | undefined;
+    provider: string;
     providerConfig?: string | undefined;
     userId: string;
-    provider: string;
 }, Promise<{
-    success: boolean;
-    accessToken?: string;
-    expiresAt?: number;
-    error?: string;
-    errorCode?: "TOKEN_NOT_FOUND" | "AMBIGUOUS_ACCOUNT" | "TOKEN_EXPIRED_NO_REFRESH" | "PROVIDER_NOT_FOUND" | "TOKEN_REFRESH_IN_PROGRESS" | "TOKEN_REFRESH_FAILED";
+    accessToken: string;
+    expiresAt: number;
+    success: true;
+} | {
+    error: string;
+    errorCode: "AMBIGUOUS_ACCOUNT" | "PROVIDER_NOT_FOUND" | "TOKEN_EXPIRED_NO_REFRESH" | "TOKEN_NOT_FOUND" | "TOKEN_REFRESH_FAILED" | "TOKEN_REFRESH_IN_PROGRESS";
+    success: false;
 }>>;
 export declare const storeTokens: import("convex/server").RegisteredMutation<"public", {
-    refreshToken?: string | undefined;
-    rawTokenResponse?: string | undefined;
+    accessToken: string;
     accountEmail?: string | undefined;
     accountId?: string | undefined;
-    userId: string;
-    provider: string;
-    accessToken: string;
-    tokenType: string;
-    scope: string;
     expiresAt: number;
+    provider: string;
+    rawTokenResponse?: string | undefined;
+    refreshToken?: string | undefined;
+    scope: string;
+    tokenType: string;
+    userId: string;
 }, Promise<null>>;
 export declare const getTokenInfo: import("convex/server").RegisteredQuery<"public", {
     accountEmail?: string | undefined;
-    userId: string;
     provider: string;
+    userId: string;
 }, Promise<{
     connected: true;
     accountEmail: string | undefined;
@@ -156,14 +158,14 @@ export declare const listConnections: import("convex/server").RegisteredQuery<"p
 }[]>>;
 export declare const deleteConnection: import("convex/server").RegisteredMutation<"public", {
     accountEmail?: string | undefined;
-    userId: string;
     provider: string;
+    userId: string;
 }, Promise<null>>;
 export declare const revokeAndDeleteConnection: import("convex/server").RegisteredAction<"public", {
     accountEmail?: string | undefined;
-    userId: string;
     provider: string;
     providerConfig: string;
+    userId: string;
 }, Promise<{
     revoked: boolean;
     deleted: boolean;
@@ -173,15 +175,15 @@ export declare const revokeAndDeleteConnection: import("convex/server").Register
 }>>;
 export declare const updateWebhookInfo: import("convex/server").RegisteredMutation<"public", {
     accountEmail?: string | undefined;
-    userId: string;
     provider: string;
+    userId: string;
     webhookChannelId: string;
     webhookExpiration: number;
 }, Promise<null>>;
 export declare const updateWebhookCursor: import("convex/server").RegisteredMutation<"public", {
     accountEmail?: string | undefined;
-    userId: string;
     provider: string;
+    userId: string;
     webhookCursor: string;
 }, Promise<null>>;
 export declare const getTokenByWebhookChannel: import("convex/server").RegisteredQuery<"public", {
@@ -193,7 +195,9 @@ export declare const getTokenByWebhookChannel: import("convex/server").Registere
     webhookCursor: string | undefined;
 } | null>>;
 export declare const testProviderApi: import("convex/server").RegisteredAction<"public", {
+    provider: string;
     providerConfig?: string | undefined;
+    test: string;
     testConfig?: {
         bodyTemplate?: string | undefined;
         bodyTransform?: string | undefined;
@@ -203,12 +207,12 @@ export declare const testProviderApi: import("convex/server").RegisteredAction<"
         url: string;
     } | undefined;
     userId: string;
-    provider: string;
-    test: string;
 }, Promise<{
-    success: boolean;
-    data?: unknown;
-    error?: string;
+    success: true;
+    data: unknown;
+} | {
+    success: false;
+    error: string;
 }>>;
 /**
  * Validate the health of one or all registered OAuth providers.
@@ -270,6 +274,10 @@ export declare const listAllConnectionsPaginated: import("convex/server").Regist
         cursor: string | null;
     };
 }, Promise<{
+    isDone: boolean;
+    continueCursor: import("convex/server").Cursor;
+    splitCursor?: import("convex/server").Cursor | null;
+    pageStatus?: "SplitRecommended" | "SplitRequired" | null;
     page: {
         userId: string;
         provider: string;
@@ -279,10 +287,6 @@ export declare const listAllConnectionsPaginated: import("convex/server").Regist
         expiresAt: number;
         hasRefreshToken: boolean;
     }[];
-    isDone: boolean;
-    continueCursor: import("convex/server").Cursor;
-    splitCursor?: import("convex/server").Cursor | null;
-    pageStatus?: "SplitRecommended" | "SplitRequired" | null;
 }>>;
 /**
  * Per-provider aggregate stats: total connections, expired count,

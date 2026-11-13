@@ -1,6 +1,6 @@
 import { httpActionGeneric, queryGeneric, mutationGeneric, actionGeneric } from "convex/server";
 import { v } from "convex/values";
-import { getProviderConfig, normalizeProviderConfigs, collectMissingEnvVars, resolveEnvValue, } from "../providerConfig.js";
+import { getProviderConfig, normalizeProviderConfigs, collectMissingEnvVars, isUnresolvedEnv, resolveEnvValue, } from "../providerConfig.js";
 /**
  * Validate a post-callback redirect target. Accepts:
  *   - Relative paths starting with a single "/" (e.g. "/", "/settings").
@@ -27,6 +27,12 @@ import { OAuthError } from "../component/errors.js";
 // Re-export for consumers
 export { OAuthError } from "../component/errors.js";
 export { SHAREABLE_STATE_TTL_MS } from "../component/public.js";
+/** Show only the last four characters of a secret. */
+function maskSecret(secret) {
+    if (isUnresolvedEnv(secret))
+        return secret;
+    return secret.length <= 4 ? "****" : `****${secret.slice(-4)}`;
+}
 // ============================================================================
 // Client class
 // ============================================================================
@@ -305,13 +311,21 @@ export class OAuthClient {
      * } = oauthClient.adminApi();
      * ```
      */
-    adminApi() {
+    adminApi(adminOptions) {
+        const { authorize: check } = adminOptions;
+        const authorize = async (ctx, operation) => {
+            const allowed = await check(ctx, { operation });
+            if (allowed === false) {
+                throw new Error(`[OAuth] Unauthorized: admin operation "${operation}" was rejected`);
+            }
+        };
         const component = this.component;
         const providerConfigs = this.providers;
         return {
             listProviders: queryGeneric({
                 args: {},
-                handler: async (_ctx) => {
+                handler: async (ctx) => {
+                    await authorize(ctx, "listProviders");
                     return Object.values(providerConfigs).map((provider) => {
                         const missing = collectMissingEnvVars(provider);
                         return {
@@ -329,7 +343,8 @@ export class OAuthClient {
             }),
             getProvider: queryGeneric({
                 args: { provider: v.string() },
-                handler: async (_ctx, args) => {
+                handler: async (ctx, args) => {
+                    await authorize(ctx, "getProvider");
                     const provider = getProviderConfig(providerConfigs, args.provider);
                     if (!provider) {
                         return null;
@@ -338,7 +353,7 @@ export class OAuthClient {
                     return {
                         provider: provider.provider,
                         clientId: provider.clientId,
-                        clientSecret: provider.clientSecret,
+                        clientSecret: maskSecret(provider.clientSecret),
                         authorizationEndpoint: provider.authorizationEndpoint,
                         tokenEndpoint: provider.tokenEndpoint,
                         refreshEndpoint: provider.refreshEndpoint,
@@ -353,6 +368,7 @@ export class OAuthClient {
             listAllConnections: queryGeneric({
                 args: { provider: v.optional(v.string()) },
                 handler: async (ctx, args) => {
+                    await authorize(ctx, "listAllConnections");
                     return await ctx.runQuery(component.public.listAllConnections, {
                         provider: args.provider,
                     });
@@ -370,6 +386,7 @@ export class OAuthClient {
                     }),
                 },
                 handler: async (ctx, args) => {
+                    await authorize(ctx, "listAllConnectionsPaginated");
                     return await ctx.runQuery(component.public.listAllConnectionsPaginated, {
                         paginationOpts: args.paginationOpts,
                     });
@@ -378,6 +395,7 @@ export class OAuthClient {
             getProviderStats: queryGeneric({
                 args: {},
                 handler: async (ctx) => {
+                    await authorize(ctx, "getProviderStats");
                     const stats = await ctx.runQuery(component.public.getProviderStats, {});
                     const statsMap = new Map(stats.map((stat) => [stat.provider, stat]));
                     return Object.values(providerConfigs).map((provider) => {
@@ -398,6 +416,7 @@ export class OAuthClient {
                     accountEmail: v.optional(v.string()),
                 },
                 handler: async (ctx, args) => {
+                    await authorize(ctx, "getTokenInfo");
                     return await ctx.runQuery(component.public.getTokenInfo, args);
                 },
             }),
@@ -409,13 +428,15 @@ export class OAuthClient {
                 // arg-validation error.
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 args: {},
-                handler: async (_ctx, args) => {
+                handler: async (ctx, args) => {
+                    await authorize(ctx, "registerProvider");
                     throw new Error(`Provider "${args?.provider ?? "unknown"}" is config-managed. Update app config instead.`);
                 },
             }),
             removeProvider: mutationGeneric({
                 args: { provider: v.string() },
                 handler: async (ctx, args) => {
+                    await authorize(ctx, "removeProvider");
                     return await ctx.runMutation(component.public.removeProvider, args);
                 },
             }),
@@ -429,9 +450,18 @@ export class OAuthClient {
                     extraParams: v.optional(v.string()),
                 },
                 handler: async (ctx, args) => {
+                    await authorize(ctx, "getAuthorizationUrl");
                     const providerConfig = getProviderConfig(providerConfigs, args.provider);
                     if (!providerConfig) {
                         throw new Error(`Provider "${args.provider}" is not defined in app config.`);
+                    }
+                    // Never let a caller choose where the authorization code is sent.
+                    const allowedRedirectUris = new Set([
+                        this.redirectUri,
+                        this.getRedirectUri(args.provider),
+                    ]);
+                    if (!allowedRedirectUris.has(args.redirectUri)) {
+                        throw new Error(`redirectUri "${args.redirectUri}" does not match this app's OAuth callback URL.`);
                     }
                     return await ctx.runMutation(component.public.getAuthorizationUrl, {
                         ...args,
@@ -446,6 +476,7 @@ export class OAuthClient {
                     accountEmail: v.optional(v.string()),
                 },
                 handler: async (ctx, args) => {
+                    await authorize(ctx, "deleteConnection");
                     return await ctx.runMutation(component.public.deleteConnection, args);
                 },
             }),
@@ -456,6 +487,7 @@ export class OAuthClient {
                     accountEmail: v.optional(v.string()),
                 },
                 handler: async (ctx, args) => {
+                    await authorize(ctx, "revokeAndDeleteConnection");
                     const providerConfig = getProviderConfig(providerConfigs, args.provider);
                     if (!providerConfig) {
                         throw new Error(`Provider "${args.provider}" is not defined in app config.`);
@@ -469,12 +501,14 @@ export class OAuthClient {
             cleanupExpiredStates: mutationGeneric({
                 args: {},
                 handler: async (ctx) => {
+                    await authorize(ctx, "cleanupExpiredStates");
                     return await ctx.runMutation(component.public.cleanupExpiredStates, {});
                 },
             }),
             checkProviderHealth: actionGeneric({
                 args: { provider: v.optional(v.string()) },
                 handler: async (ctx, args) => {
+                    await authorize(ctx, "checkProviderHealth");
                     return await ctx.runAction(component.public.checkProviderHealth, {
                         provider: args.provider,
                         providerConfigs: JSON.stringify(providerConfigs),
@@ -488,6 +522,7 @@ export class OAuthClient {
                     accountEmail: v.optional(v.string()),
                 },
                 handler: async (ctx, args) => {
+                    await authorize(ctx, "refreshToken");
                     const providerConfig = getProviderConfig(providerConfigs, args.provider);
                     if (!providerConfig) {
                         throw new Error(`Provider "${args.provider}" is not defined in app config.`);
@@ -513,6 +548,7 @@ export class OAuthClient {
                     })),
                 },
                 handler: async (ctx, args) => {
+                    await authorize(ctx, "testProviderApi");
                     const providerConfig = getProviderConfig(providerConfigs, args.provider);
                     if (!providerConfig) {
                         throw new Error(`Provider "${args.provider}" is not defined in app config.`);

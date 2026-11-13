@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useAction } from "convex/react";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
 
@@ -63,7 +63,7 @@ export default function OAuthDemo() {
     setProfileData(null);
     setLoading("profile");
     try {
-      const result = await fetchProfile();
+      const result = await fetchProfile({});
       if (result.success) {
         setProfileData(result.profile as Record<string, unknown>);
       } else {

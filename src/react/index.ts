@@ -33,3 +33,4 @@ export type {
   ProviderApiTestConfigs,
 } from "./apiTestConfig.js";
 export { getProviderApiTests, normalizeApiTests } from "./apiTestConfig.js";
+export { formatExpiry, useNow } from "./time.js";

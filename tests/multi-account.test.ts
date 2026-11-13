@@ -30,8 +30,11 @@ function createMockComponent() {
   } as any;
 }
 
+const allowAll = { authorize: async () => true };
+
 function createMockCtx() {
   return {
+    auth: { getUserIdentity: vi.fn(async () => null) },
     runQuery: vi.fn(),
     runMutation: vi.fn(),
     runAction: vi.fn(),
@@ -271,22 +274,22 @@ describe("Multi-Account OAuth Support", () => {
     });
 
     describe("disconnect", () => {
-    it("throws AMBIGUOUS_ACCOUNT when accountEmail is not specified and multiple accounts exist", async () => {
-      const ctx = createMockCtx();
-      const error = new Error(
-        `Multiple accounts are connected for user "${userId}" with provider "google". Specify accountEmail to identify which account to delete.`,
-      );
-      (error as any).code = "AMBIGUOUS_ACCOUNT";
-      ctx.runMutation.mockRejectedValue(error);
+      it("throws AMBIGUOUS_ACCOUNT when accountEmail is not specified and multiple accounts exist", async () => {
+        const ctx = createMockCtx();
+        const error = new Error(
+          `Multiple accounts are connected for user "${userId}" with provider "google". Specify accountEmail to identify which account to delete.`,
+        );
+        (error as any).code = "AMBIGUOUS_ACCOUNT";
+        ctx.runMutation.mockRejectedValue(error);
 
-      await expect(
-        client.disconnect(ctx, {
-          userId,
-          provider: "google",
-          // accountEmail not specified
-        }),
-      ).rejects.toThrow(/Multiple accounts/);
-    });
+        await expect(
+          client.disconnect(ctx, {
+            userId,
+            provider: "google",
+            // accountEmail not specified
+          }),
+        ).rejects.toThrow(/Multiple accounts/);
+      });
 
       it("disconnects specific account when accountEmail is specified", async () => {
         const ctx = createMockCtx();
@@ -457,7 +460,7 @@ describe("Multi-Account with admin API", () => {
 
   describe("adminApi().getTokenInfo", () => {
     it("delegates with accountEmail when specified", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       ctx.runQuery.mockResolvedValue({
         connected: true,
@@ -482,7 +485,7 @@ describe("Multi-Account with admin API", () => {
     });
 
     it("returns AMBIGUOUS_ACCOUNT error through admin API when multiple accounts exist", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       ctx.runQuery.mockResolvedValue({
         error: true,
@@ -505,7 +508,7 @@ describe("Multi-Account with admin API", () => {
 
   describe("adminApi().deleteConnection", () => {
     it("deletes specific account when accountEmail is specified", async () => {
-      const admin = client.adminApi();
+      const admin = client.adminApi(allowAll);
       const ctx = createMockCtx();
       ctx.runMutation.mockResolvedValue(null);
 

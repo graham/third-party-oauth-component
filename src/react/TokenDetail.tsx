@@ -7,6 +7,7 @@ import {
   type ApiTestConfig,
   type ProviderApiTestConfigs,
 } from "./apiTestConfig.js";
+import { formatExpiry, useNow } from "./time.js";
 import type { OAuthAdminApi, ConnectionInfo } from "./types.js";
 
 interface TokenDetailProps {
@@ -67,15 +68,6 @@ interface TestResult {
   success: boolean;
   data?: unknown;
   error?: string;
-}
-
-function formatExpiry(expiresAt: number): string {
-  const diff = expiresAt - Date.now();
-  if (diff < 0) return "Expired";
-  if (diff < 60_000) return "< 1 min";
-  if (diff < 3600_000) return `${Math.round(diff / 60_000)} min`;
-  if (diff < 86400_000) return `${Math.round(diff / 3600_000)} hr`;
-  return `${Math.round(diff / 86400_000)} days`;
 }
 
 // ============================================================================
@@ -350,6 +342,7 @@ interface RefreshButtonProps {
 }
 
 function RefreshButton({ actionRef, connection }: RefreshButtonProps) {
+  const now = useNow();
   const refreshToken = useAction(actionRef);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshResult, setRefreshResult] = useState<{
@@ -403,7 +396,7 @@ function RefreshButton({ actionRef, connection }: RefreshButtonProps) {
           }}
         >
           {refreshResult.success
-            ? `Token refreshed. New expiry: ${refreshResult.expiresAt ? formatExpiry(refreshResult.expiresAt) : "unknown"}`
+            ? `Token refreshed. New expiry: ${refreshResult.expiresAt ? formatExpiry(refreshResult.expiresAt, now) : "unknown"}`
             : refreshResult.error}
         </div>
       )}
@@ -416,6 +409,7 @@ function RefreshButton({ actionRef, connection }: RefreshButtonProps) {
 // ============================================================================
 
 export function TokenDetail({ api, connection, onBack, apiTestConfigs }: TokenDetailProps) {
+  const now = useNow();
   const tokenInfo = useQuery(api.getTokenInfo, {
     userId: connection.userId,
     provider: connection.provider,
@@ -430,7 +424,7 @@ export function TokenDetail({ api, connection, onBack, apiTestConfigs }: TokenDe
     | null
     | undefined;
 
-  const isExpired = connection.expiresAt < Date.now();
+  const isExpired = connection.expiresAt < now;
   const tests = getProviderApiTests(apiTestConfigs, connection.provider);
 
   return (
@@ -495,7 +489,7 @@ export function TokenDetail({ api, connection, onBack, apiTestConfigs }: TokenDe
             <span
               style={{ color: isExpired ? "var(--oauth-badge-error-text, #991b1b)" : "inherit" }}
             >
-              {formatExpiry(connection.expiresAt)}
+              {formatExpiry(connection.expiresAt, now)}
             </span>
           </div>
           <div>

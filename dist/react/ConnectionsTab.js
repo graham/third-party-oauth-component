@@ -1,9 +1,11 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 import { useQuery, useMutation } from "convex/react";
 import { useState } from "react";
+import { formatExpiry, useNow } from "./time.js";
 import { TokenDetail } from "./TokenDetail.js";
 export function ConnectionsTab({ api, apiTestConfigs, selectedConnection, filterProvider, onSelectConnection, onBackToList, onFilterProviderChange, }) {
     const [disconnecting, setDisconnecting] = useState(null);
+    const now = useNow();
     const providers = useQuery(api.listProviders);
     const connectionProviderFilter = selectedConnection?.provider ?? filterProvider;
     const connections = useQuery(api.listAllConnections, connectionProviderFilter ? { provider: connectionProviderFilter } : {});
@@ -27,18 +29,6 @@ export function ConnectionsTab({ api, apiTestConfigs, selectedConnection, filter
         finally {
             setDisconnecting(null);
         }
-    }
-    function formatExpiry(expiresAt) {
-        const diff = expiresAt - Date.now();
-        if (diff < 0)
-            return "Expired";
-        if (diff < 60_000)
-            return "< 1 min";
-        if (diff < 3600_000)
-            return `${Math.round(diff / 60_000)} min`;
-        if (diff < 86400_000)
-            return `${Math.round(diff / 3600_000)} hr`;
-        return `${Math.round(diff / 86400_000)} days`;
     }
     return (_jsxs("div", { children: [_jsxs("div", { style: {
                     display: "flex",
@@ -66,7 +56,7 @@ export function ConnectionsTab({ api, apiTestConfigs, selectedConnection, filter
                                     textAlign: "left",
                                 }, children: [_jsx("th", { style: TH_STYLE, children: "User ID" }), _jsx("th", { style: TH_STYLE, children: "Provider" }), _jsx("th", { style: TH_STYLE, children: "Email" }), _jsx("th", { style: TH_STYLE, children: "Scope" }), _jsx("th", { style: TH_STYLE, children: "Expiry" }), _jsx("th", { style: TH_STYLE, children: "Refresh" }), _jsx("th", { style: { ...TH_STYLE, textAlign: "right" } })] }) }), _jsx("tbody", { children: connections.map((c) => {
                                 const key = `${c.userId}:${c.provider}`;
-                                const isExpired = c.expiresAt < Date.now();
+                                const isExpired = c.expiresAt < now;
                                 return (_jsxs("tr", { style: {
                                         borderBottom: "1px solid var(--oauth-border, #e5e7eb)",
                                     }, children: [_jsx("td", { style: TD_STYLE, children: _jsx("span", { style: { fontFamily: "monospace", fontSize: "12px" }, children: c.userId.length > 20 ? c.userId.slice(0, 20) + "..." : c.userId }) }), _jsx("td", { style: TD_STYLE, children: c.provider }), _jsx("td", { style: TD_STYLE, children: c.accountEmail || "-" }), _jsx("td", { style: TD_STYLE, children: _jsx("span", { style: {
@@ -77,7 +67,7 @@ export function ConnectionsTab({ api, apiTestConfigs, selectedConnection, filter
                                                     whiteSpace: "nowrap",
                                                 }, title: c.scope, children: c.scope }) }), _jsx("td", { style: TD_STYLE, children: _jsx("span", { style: {
                                                     color: isExpired ? "var(--oauth-badge-error-text, #991b1b)" : "inherit",
-                                                }, children: formatExpiry(c.expiresAt) }) }), _jsx("td", { style: TD_STYLE, children: c.hasRefreshToken ? "Yes" : "No" }), _jsx("td", { style: { ...TD_STYLE, textAlign: "right" }, children: _jsxs("div", { style: { display: "flex", gap: "4px", justifyContent: "flex-end" }, children: [_jsx("button", { onClick: () => onSelectConnection(c), style: {
+                                                }, children: formatExpiry(c.expiresAt, now) }) }), _jsx("td", { style: TD_STYLE, children: c.hasRefreshToken ? "Yes" : "No" }), _jsx("td", { style: { ...TD_STYLE, textAlign: "right" }, children: _jsxs("div", { style: { display: "flex", gap: "4px", justifyContent: "flex-end" }, children: [_jsx("button", { onClick: () => onSelectConnection(c), style: {
                                                             padding: "2px 8px",
                                                             borderRadius: "3px",
                                                             border: "1px solid var(--oauth-border, #e5e7eb)",

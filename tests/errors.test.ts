@@ -1,10 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-import {
-  OAuthError,
-  redactTokenLikeFields,
-  sanitizeLoginHint,
-} from "../src/component/errors.js";
+import { OAuthError, redactTokenLikeFields, sanitizeLoginHint } from "../src/component/errors.js";
 import type { OAuthErrorCode } from "../src/component/errors.js";
 
 describe("OAuthError", () => {
@@ -285,7 +281,6 @@ describe("parseProviderConfig", () => {
 
   it("throws with errorCode INVALID_CONFIGURATION on the thrown error", async () => {
     const { parseProviderConfig } = await import("../src/component/public.js");
-    const { OAuthError } = await import("../src/component/errors.js");
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       try {
@@ -293,11 +288,10 @@ describe("parseProviderConfig", () => {
         expect.fail("should have thrown");
       } catch (err) {
         expect(err).toBeInstanceOf(OAuthError);
-        expect((err as InstanceType<typeof OAuthError>).code).toBe("INVALID_CONFIGURATION");
+        expect((err as OAuthError).code).toBe("INVALID_CONFIGURATION");
       }
     } finally {
       errorSpy.mockRestore();
     }
   });
 });
-

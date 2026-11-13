@@ -8,4 +8,5 @@ export type { ProviderInfo, ProviderDetail, ConnectionInfo, ProviderStats, Healt
 export { GOOGLE_API_TESTS, FATHOM_API_TESTS } from "./apiTestConfig.js";
 export type { ApiTestConfig, ApiTestConfigInput, ApiTestField, ProviderApiTestConfigMap, ProviderApiTestConfigs, } from "./apiTestConfig.js";
 export { getProviderApiTests, normalizeApiTests } from "./apiTestConfig.js";
+export { formatExpiry, useNow } from "./time.js";
 //# sourceMappingURL=index.d.ts.map

@@ -335,8 +335,7 @@ describe("OAuthClient", () => {
         provider: "google",
       });
 
-      expect(result?.connected).toBe(true);
-      expect(result?.accountEmail).toBe("user@gmail.com");
+      expect(result).toMatchObject({ connected: true, accountEmail: "user@gmail.com" });
     });
 
     it("returns null when not connected", async () => {
@@ -558,7 +557,11 @@ describe("OAuthClient", () => {
 
       expect(check).toHaveBeenCalledWith(
         ctx,
-        expect.objectContaining({ userId: "u1", provider: "google", operation: "authorizationUrl" }),
+        expect.objectContaining({
+          userId: "u1",
+          provider: "google",
+          operation: "authorizationUrl",
+        }),
       );
       expect(ctx.runMutation).toHaveBeenCalled();
     });
@@ -597,9 +600,7 @@ describe("OAuthClient", () => {
       });
 
       const ctx = createMockCtx();
-      const request = new Request(
-        "https://my-app.convex.site/oauth/callback?code=x&state=y",
-      );
+      const request = new Request("https://my-app.convex.site/oauth/callback?code=x&state=y");
       const response = await c.handleOAuthCallback(ctx, request);
 
       expect(response.status).toBe(429);
@@ -617,9 +618,7 @@ describe("OAuthClient", () => {
 
       const ctx = createMockCtx();
       ctx.runAction.mockResolvedValue({ success: true, provider: "google" });
-      const request = new Request(
-        "https://my-app.convex.site/oauth/callback?code=x&state=y",
-      );
+      const request = new Request("https://my-app.convex.site/oauth/callback?code=x&state=y");
       const response = await c.handleOAuthCallback(ctx, request);
 
       expect(response.status).toBe(302);

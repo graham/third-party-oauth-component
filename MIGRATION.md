@@ -3,6 +3,62 @@
 Change sets are documented in reverse chronological order. Each section lists
 the changes in its release and whether they require consumer action.
 
+## Convex 1.50 modernization
+
+### Breaking: `adminApi()` requires an `authorize` hook
+
+Every function returned by `adminApi()` is a public Convex endpoint. Previously
+they ran without any auth check, so any client could call `refreshToken` to
+read another user's access token, `getProvider` to read the client secret, or
+`getAuthorizationUrl` to send an authorization code to an arbitrary
+`redirectUri`.
+
+- **Action required:** pass `authorize`. It runs before every admin function
+  with the function's context and `{ operation }`; throw or return `false` to
+  reject.
+
+  ```ts
+  oauthClient.adminApi({
+    authorize: async (ctx) => (await getAuthUserId(ctx)) !== null,
+  });
+  ```
+
+- `getProvider` now returns the client secret masked (`****abcd`).
+- `getAuthorizationUrl` rejects a `redirectUri` that is not the app's OAuth
+  callback URL (`getRedirectUri(provider)`).
+
+### Typed component API
+
+The component's `_generated/` directory is now committed and the client uses
+the generated `ComponentApi` type instead of a hand-rolled mapping. The
+previous mapping resolved to `any`, so result types are now checked.
+
+- `ThirdPartyOAuthApi` is a deprecated alias of `ComponentApi`.
+- `getValidToken` and `testProviderApi` return discriminated unions: after
+  checking `result.success`, `accessToken`/`expiresAt` (or `data`) are
+  non-optional on success and `error`/`errorCode` are non-optional on failure.
+  Runtime values are unchanged.
+- `getTokenInfo` returns `{ connected: true, ... } | { error: true, errorCode:
+  "AMBIGUOUS_ACCOUNT", ... } | null`; narrow with `"error" in info` before
+  reading connection fields.
+
+### Requirements
+
+- Node.js 22 or newer (required by `convex` 1.49+).
+- `convex` peer dependency is now `^1.35.0`.
+
+### Other changes (no action required)
+
+- New indexes `oauthTokens.by_provider` and `oauthStates.by_provider`;
+  `removeProvider` and `listAllConnections({ provider })` no longer scan the
+  whole table.
+- Expired-state cleanup reads only expired rows via the `by_expires` index
+  range, in batches of 500, and runs from an internal mutation.
+- New `third-party-oauth/test` export for registering the component with
+  `convex-test`.
+- New `useNow` and `formatExpiry` exports from `third-party-oauth/react`. The
+  admin panel's expiry times now update while open.
+
 ## Security pass
 
 Four security fixes, **none of which change the public API**. Safe to upgrade
@@ -188,10 +244,9 @@ row-limit errors. Shape is the standard Convex `PaginationResult`:
 import { paginationOptsValidator } from "convex/server";
 
 // client-side:
-const { page, isDone, continueCursor } = await oauthClient
-  .listAllConnectionsPaginated(ctx, {
-    paginationOpts: { numItems: 50, cursor: null },
-  });
+const { page, isDone, continueCursor } = await oauthClient.listAllConnectionsPaginated(ctx, {
+  paginationOpts: { numItems: 50, cursor: null },
+});
 ```
 
 Also exposed as `adminApi().listAllConnectionsPaginated`. Does not support a
@@ -258,26 +313,28 @@ However, you should update your code proactively because:
 The return type now includes `accountId` and `expiresAt`, and may contain **multiple entries for the same provider** when a user has connected more than one account.
 
 **Before:**
+
 ```ts
 const connections = await oauthClient.listConnections(ctx, { userId });
 // Array<{ provider: string, accountEmail?: string, scope: string }>
 // At most one entry per provider
 
-const googleConn = connections.find(c => c.provider === "google");
+const googleConn = connections.find((c) => c.provider === "google");
 ```
 
 **After:**
+
 ```ts
 const connections = await oauthClient.listConnections(ctx, { userId });
 // Array<{ provider: string, accountEmail?: string, accountId?: string, scope: string, expiresAt: number, connected: true }>
 // May contain multiple entries for the same provider
 
 // Get ALL Google connections
-const googleConns = connections.filter(c => c.provider === "google");
+const googleConns = connections.filter((c) => c.provider === "google");
 
 // Get a specific Google account
 const workGoogle = connections.find(
-  c => c.provider === "google" && c.accountEmail === "work@company.com"
+  (c) => c.provider === "google" && c.accountEmail === "work@company.com",
 );
 ```
 
@@ -286,18 +343,21 @@ const workGoogle = connections.find(
 ### 2. `disconnect` — throws `AMBIGUOUS_ACCOUNT` for multi-account users
 
 **Before:**
+
 ```ts
 // Worked unconditionally
 await oauthClient.disconnect(ctx, { userId, provider: "google" });
 ```
 
 **After (single account — no change needed):**
+
 ```ts
 // Still works the same when the user has only one Google account
 await oauthClient.disconnect(ctx, { userId, provider: "google" });
 ```
 
 **After (multi-account — must specify):**
+
 ```ts
 // Throws AMBIGUOUS_ACCOUNT if multiple accounts exist and accountEmail is omitted
 // Pass accountEmail to target the correct account
@@ -313,11 +373,13 @@ await oauthClient.disconnect(ctx, {
 ### 3. `revokeAndDisconnect` — same as `disconnect`
 
 **Before:**
+
 ```ts
 await oauthClient.revokeAndDisconnect(ctx, { userId, provider: "google" });
 ```
 
 **After (multi-account):**
+
 ```ts
 await oauthClient.revokeAndDisconnect(ctx, {
   userId,
@@ -331,11 +393,13 @@ await oauthClient.revokeAndDisconnect(ctx, {
 ### 4. `getValidToken` — same pattern
 
 **Before:**
+
 ```ts
 const result = await oauthClient.getValidToken(ctx, { userId, provider: "google" });
 ```
 
 **After (multi-account):**
+
 ```ts
 const result = await oauthClient.getValidToken(ctx, {
   userId,
@@ -349,11 +413,13 @@ const result = await oauthClient.getValidToken(ctx, {
 ### 5. `getTokenInfo` — same pattern
 
 **Before:**
+
 ```ts
 const info = await oauthClient.getTokenInfo(ctx, { userId, provider: "google" });
 ```
 
 **After (multi-account):**
+
 ```ts
 const info = await oauthClient.getTokenInfo(ctx, {
   userId,
@@ -367,13 +433,18 @@ const info = await oauthClient.getTokenInfo(ctx, {
 ### 6. `updateWebhookInfo` — same pattern
 
 **Before:**
+
 ```ts
 await oauthClient.updateWebhookInfo(ctx, {
-  userId, provider, webhookChannelId, webhookExpiration
+  userId,
+  provider,
+  webhookChannelId,
+  webhookExpiration,
 });
 ```
 
 **After (multi-account):**
+
 ```ts
 await oauthClient.updateWebhookInfo(ctx, {
   userId,
@@ -389,12 +460,14 @@ await oauthClient.updateWebhookInfo(ctx, {
 ### 7. `getTokenByWebhookChannel` — return type gains `accountEmail`
 
 **Before:**
+
 ```ts
 const result = await oauthClient.getTokenByWebhookChannel(ctx, { webhookChannelId });
 // { userId: string, provider: string } | null
 ```
 
 **After:**
+
 ```ts
 const result = await oauthClient.getTokenByWebhookChannel(ctx, { webhookChannelId });
 // { userId: string, provider: string, accountEmail?: string } | null
@@ -416,12 +489,14 @@ if (result) {
 All three now accept optional `accountEmail`. Same behavior as the OAuthClient methods above.
 
 **Before:**
+
 ```ts
 // In a Convex mutation/action using the adminApi
 await ctx.runMutation(api.oauthAdmin.deleteConnection, { userId, provider });
 ```
 
 **After:**
+
 ```ts
 await ctx.runMutation(api.oauthAdmin.deleteConnection, {
   userId,
@@ -442,16 +517,16 @@ await ctx.runMutation(api.oauthAdmin.deleteConnection, {
 
 ```ts
 // Before: assumed one connection per provider
-const googleConnected = connections.some(c => c.provider === "google");
+const googleConnected = connections.some((c) => c.provider === "google");
 
 // After: still works the same for the "is connected?" check
-const googleConnected = connections.some(c => c.provider === "google");
+const googleConnected = connections.some((c) => c.provider === "google");
 
 // Before: used find() to get the single connection
-const googleConn = connections.find(c => c.provider === "google");
+const googleConn = connections.find((c) => c.provider === "google");
 
 // After: use filter() and present all accounts in your UI
-const googleConns = connections.filter(c => c.provider === "google");
+const googleConns = connections.filter((c) => c.provider === "google");
 ```
 
 **Step 4: Update webhook handlers.** If you use `getTokenByWebhookChannel`, pass the returned `accountEmail` through to subsequent `getValidToken` and `updateWebhookInfo` calls.
@@ -530,6 +605,7 @@ Existing tokens already have `accountEmail` populated (from the userinfo endpoin
 **When it occurs:** A `disconnect`, `revokeAndDisconnect`, `getValidToken`, or similar operation was called without `accountEmail`, but the user has multiple accounts connected for the specified provider.
 
 **Error message format:**
+
 ```
 Multiple accounts are connected for user "{userId}" with provider "{provider}".
 Specify accountEmail to identify which account to delete.
@@ -546,7 +622,7 @@ try {
   if (err instanceof OAuthError && err.code === "AMBIGUOUS_ACCOUNT") {
     // Prompt the user to select which account to disconnect
     const connections = await oauthClient.listConnections(ctx, { userId });
-    const googleAccounts = connections.filter(c => c.provider === "google");
+    const googleAccounts = connections.filter((c) => c.provider === "google");
     // Present googleAccounts to the user for selection...
   }
   throw err;

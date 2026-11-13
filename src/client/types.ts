@@ -1,5 +1,4 @@
-import type { Expand, FunctionArgs, FunctionReference, FunctionReturnType } from "convex/server";
-import type { GenericId } from "convex/values";
+import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex/server";
 
 export type RunQueryCtx = {
   runQuery: <Query extends FunctionReference<"query", "internal">>(
@@ -21,26 +20,3 @@ export type RunActionCtx = RunMutationCtx & {
     args: FunctionArgs<Action>,
   ) => Promise<FunctionReturnType<Action>>;
 };
-
-export type OpaqueIds<T> =
-  T extends GenericId<infer _T>
-    ? string
-    : T extends (infer U)[]
-      ? OpaqueIds<U>[]
-      : T extends ArrayBuffer
-        ? ArrayBuffer
-        : T extends object
-          ? { [K in keyof T]: OpaqueIds<T[K]> }
-          : T;
-
-export type UseApi<API> = Expand<{
-  [mod in keyof API]: API[mod] extends FunctionReference<
-    infer FType,
-    "public",
-    infer FArgs,
-    infer FReturnType,
-    infer FComponentPath
-  >
-    ? FunctionReference<FType, "internal", OpaqueIds<FArgs>, OpaqueIds<FReturnType>, FComponentPath>
-    : UseApi<API[mod]>;
-}>;

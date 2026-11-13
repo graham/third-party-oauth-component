@@ -25,11 +25,6 @@ export const getTokenRecord = internalQuery({
             .first();
     },
 });
-/**
- * Get token record with ambiguity check.
- * Returns the record if found, null if not found,
- or { ambiguous: true, accountEmails: string[] } if multiple accounts exist.
- */
 export const getTokenRecordWithAmbiguityCheck = internalQuery({
     args: {
         userId: v.string(),
@@ -132,7 +127,7 @@ export const upsertTokenRecord = internalMutation({
                 .withIndex("by_user_provider", (q) => q.eq("userId", args.userId).eq("provider", args.provider))
                 .first();
         if (existing) {
-            await ctx.db.patch(existing._id, {
+            await ctx.db.patch("oauthTokens", existing._id, {
                 accessToken: args.accessToken,
                 refreshToken: args.refreshToken ?? existing.refreshToken,
                 tokenType: args.tokenType,
@@ -175,7 +170,7 @@ export const updateTokenFields = internalMutation({
         if (args.refreshToken !== undefined) {
             patch.refreshToken = args.refreshToken;
         }
-        await ctx.db.patch(args.tokenId, patch);
+        await ctx.db.patch("oauthTokens", args.tokenId, patch);
     },
 });
 export const claimRefreshLock = internalMutation({
@@ -184,7 +179,7 @@ export const claimRefreshLock = internalMutation({
         now: v.number(),
     },
     handler: async (ctx, args) => {
-        const record = await ctx.db.get(args.tokenId);
+        const record = await ctx.db.get("oauthTokens", args.tokenId);
         if (!record) {
             return { claimed: false, reason: "not_found" };
         }
@@ -192,7 +187,7 @@ export const claimRefreshLock = internalMutation({
         if (!result.claimed) {
             return result;
         }
-        await ctx.db.patch(args.tokenId, { refreshAttemptedAt: args.now });
+        await ctx.db.patch("oauthTokens", args.tokenId, { refreshAttemptedAt: args.now });
         return { claimed: true };
     },
 });
@@ -203,18 +198,18 @@ export const clearRefreshLock = internalMutation({
         errorAt: v.optional(v.number()),
     },
     handler: async (ctx, args) => {
-        const record = await ctx.db.get(args.tokenId);
+        const record = await ctx.db.get("oauthTokens", args.tokenId);
         if (!record)
             return;
         if (args.error && args.errorAt) {
-            await ctx.db.patch(args.tokenId, {
+            await ctx.db.patch("oauthTokens", args.tokenId, {
                 refreshAttemptedAt: undefined,
                 lastRefreshError: args.error,
                 lastRefreshErrorAt: args.errorAt,
             });
         }
         else {
-            await ctx.db.patch(args.tokenId, {
+            await ctx.db.patch("oauthTokens", args.tokenId, {
                 refreshAttemptedAt: undefined,
                 lastRefreshError: undefined,
                 lastRefreshErrorAt: undefined,
@@ -245,7 +240,7 @@ export const deleteTokenRecord = internalMutation({
                     step: "deleteToken",
                 });
             }
-            await ctx.db.delete(record._id);
+            await ctx.db.delete("oauthTokens", record._id);
             return;
         }
         const records = await ctx.db
@@ -269,7 +264,7 @@ export const deleteTokenRecord = internalMutation({
                 step: "deleteToken",
             });
         }
-        await ctx.db.delete(records[0]._id);
+        await ctx.db.delete("oauthTokens", records[0]._id);
     },
 });
 //# sourceMappingURL=tokens.js.map

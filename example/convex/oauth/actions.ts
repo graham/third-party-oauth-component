@@ -3,6 +3,12 @@ import { v } from "convex/values";
 import { internalAction } from "../_generated/server";
 import { oauthClient } from "../oauthSetup";
 
+export type ValidTokenResult = Awaited<ReturnType<typeof oauthClient.getValidToken>>;
+export type RevokeResult = Awaited<ReturnType<typeof oauthClient.revokeAndDisconnect>>;
+export type GoogleProfileResult =
+  | { success: true; profile: unknown }
+  | { success: false; error: string; errorCode?: string };
+
 export const getValidToken = internalAction({
   args: {
     userId: v.string(),
@@ -19,7 +25,7 @@ export const fetchGoogleProfile = internalAction({
     userId: v.string(),
     accountEmail: v.optional(v.string()),
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<GoogleProfileResult> => {
     const tokenResult = await oauthClient.getValidToken(ctx, {
       userId: args.userId,
       provider: "google",
@@ -46,7 +52,7 @@ export const fetchGoogleProfile = internalAction({
       };
     }
 
-    const profile = await response.json();
+    const profile: unknown = await response.json();
     return { success: true, profile };
   },
 });

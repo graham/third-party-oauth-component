@@ -2,6 +2,7 @@ import { useQuery, useMutation } from "convex/react";
 import React, { useState } from "react";
 
 import type { ProviderApiTestConfigs } from "./apiTestConfig.js";
+import { formatExpiry, useNow } from "./time.js";
 import { TokenDetail } from "./TokenDetail.js";
 import type { OAuthAdminApi, ConnectionInfo, ProviderInfo } from "./types.js";
 
@@ -25,6 +26,7 @@ export function ConnectionsTab({
   onFilterProviderChange,
 }: ConnectionsTabProps) {
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
+  const now = useNow();
 
   const providers = useQuery(api.listProviders) as ProviderInfo[] | undefined;
   const connectionProviderFilter = selectedConnection?.provider ?? filterProvider;
@@ -65,15 +67,6 @@ export function ConnectionsTab({
     } finally {
       setDisconnecting(null);
     }
-  }
-
-  function formatExpiry(expiresAt: number): string {
-    const diff = expiresAt - Date.now();
-    if (diff < 0) return "Expired";
-    if (diff < 60_000) return "< 1 min";
-    if (diff < 3600_000) return `${Math.round(diff / 60_000)} min`;
-    if (diff < 86400_000) return `${Math.round(diff / 3600_000)} hr`;
-    return `${Math.round(diff / 86400_000)} days`;
   }
 
   return (
@@ -153,7 +146,7 @@ export function ConnectionsTab({
             <tbody>
               {connections.map((c) => {
                 const key = `${c.userId}:${c.provider}`;
-                const isExpired = c.expiresAt < Date.now();
+                const isExpired = c.expiresAt < now;
                 return (
                   <tr
                     key={key}
@@ -188,7 +181,7 @@ export function ConnectionsTab({
                           color: isExpired ? "var(--oauth-badge-error-text, #991b1b)" : "inherit",
                         }}
                       >
-                        {formatExpiry(c.expiresAt)}
+                        {formatExpiry(c.expiresAt, now)}
                       </span>
                     </td>
                     <td style={TD_STYLE}>{c.hasRefreshToken ? "Yes" : "No"}</td>

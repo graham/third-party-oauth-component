@@ -1,8 +1,6 @@
 node_modules/
 .env
 .env.local
-src/component/_generated/
-example/convex/_generated/
 src/**/*.js
 example/src/**/*.js
 example/convex/**/*.js

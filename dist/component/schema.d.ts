@@ -1,22 +1,22 @@
 declare const _default: import("convex/server").SchemaDefinition<{
     oauthTokens: import("convex/server").TableDefinition<import("convex/values").VObject<{
-        refreshToken?: string | undefined;
-        rawTokenResponse?: string | undefined;
+        accessToken: string;
         accountEmail?: string | undefined;
         accountId?: string | undefined;
-        providerConfig?: string | undefined;
-        webhookChannelId?: string | undefined;
-        webhookExpiration?: number | undefined;
-        webhookCursor?: string | undefined;
-        refreshAttemptedAt?: number | undefined;
+        expiresAt: number;
         lastRefreshError?: string | undefined;
         lastRefreshErrorAt?: number | undefined;
-        userId: string;
         provider: string;
-        accessToken: string;
-        tokenType: string;
+        providerConfig?: string | undefined;
+        rawTokenResponse?: string | undefined;
+        refreshAttemptedAt?: number | undefined;
+        refreshToken?: string | undefined;
         scope: string;
-        expiresAt: number;
+        tokenType: string;
+        userId: string;
+        webhookChannelId?: string | undefined;
+        webhookCursor?: string | undefined;
+        webhookExpiration?: number | undefined;
     }, {
         userId: import("convex/values").VString<string, "required">;
         provider: import("convex/values").VString<string, "required">;
@@ -35,22 +35,23 @@ declare const _default: import("convex/server").SchemaDefinition<{
         refreshAttemptedAt: import("convex/values").VFloat64<number | undefined, "optional">;
         lastRefreshError: import("convex/values").VString<string | undefined, "optional">;
         lastRefreshErrorAt: import("convex/values").VFloat64<number | undefined, "optional">;
-    }, "required", "userId" | "provider" | "accessToken" | "refreshToken" | "tokenType" | "scope" | "expiresAt" | "rawTokenResponse" | "accountEmail" | "accountId" | "providerConfig" | "webhookChannelId" | "webhookExpiration" | "webhookCursor" | "refreshAttemptedAt" | "lastRefreshError" | "lastRefreshErrorAt">, {
+    }, "required", "accessToken" | "accountEmail" | "accountId" | "expiresAt" | "lastRefreshError" | "lastRefreshErrorAt" | "provider" | "providerConfig" | "rawTokenResponse" | "refreshAttemptedAt" | "refreshToken" | "scope" | "tokenType" | "userId" | "webhookChannelId" | "webhookCursor" | "webhookExpiration">, {
+        by_provider: ["provider", "_creationTime"];
         by_user_provider: ["userId", "provider", "_creationTime"];
         by_user_provider_account: ["userId", "provider", "accountEmail", "_creationTime"];
         by_webhook_channel: ["webhookChannelId", "_creationTime"];
     }, {}, {}>;
     oauthStates: import("convex/server").TableDefinition<import("convex/values").VObject<{
         codeVerifier?: string | undefined;
-        metadata?: string | undefined;
-        loginHint?: string | undefined;
-        userId: string;
-        provider: string;
         expiresAt: number;
+        loginHint?: string | undefined;
+        metadata?: string | undefined;
+        provider: string;
         providerConfig: string;
-        state: string;
-        scopes: string;
         redirectUri: string;
+        scopes: string;
+        state: string;
+        userId: string;
     }, {
         state: import("convex/values").VString<string, "required">;
         userId: import("convex/values").VString<string, "required">;
@@ -62,9 +63,10 @@ declare const _default: import("convex/server").SchemaDefinition<{
         providerConfig: import("convex/values").VString<string, "required">;
         expiresAt: import("convex/values").VFloat64<number, "required">;
         loginHint: import("convex/values").VString<string | undefined, "optional">;
-    }, "required", "userId" | "provider" | "expiresAt" | "providerConfig" | "state" | "scopes" | "redirectUri" | "codeVerifier" | "metadata" | "loginHint">, {
-        by_state: ["state", "_creationTime"];
+    }, "required", "codeVerifier" | "expiresAt" | "loginHint" | "metadata" | "provider" | "providerConfig" | "redirectUri" | "scopes" | "state" | "userId">, {
         by_expires: ["expiresAt", "_creationTime"];
+        by_provider: ["provider", "_creationTime"];
+        by_state: ["state", "_creationTime"];
     }, {}, {}>;
 }, true>;
 export default _default;
