@@ -421,16 +421,13 @@ export class OAuthClient {
                 },
             }),
             registerProvider: mutationGeneric({
-                // Intentionally permissive: the handler always throws with a
-                // "config-managed" message. Older admin panels call this with the
-                // full provider config shape, so we accept any arg bag to let the
-                // clean error surface rather than replacing it with a less helpful
-                // arg-validation error.
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                args: {},
+                // Deprecated: always throws "config-managed". Older admin panels send
+                // the full provider config shape, so any argument object is accepted
+                // and the config-managed error surfaces instead of a validation error.
+                args: v.any(),
                 handler: async (ctx, args) => {
                     await authorize(ctx, "registerProvider");
-                    throw new Error(`Provider "${args?.provider ?? "unknown"}" is config-managed. Update app config instead.`);
+                    throw new Error(`Provider "${typeof args?.provider === "string" ? args.provider : "unknown"}" is config-managed. Update app config instead.`);
                 },
             }),
             removeProvider: mutationGeneric({

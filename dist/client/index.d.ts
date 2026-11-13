@@ -421,7 +421,7 @@ export declare class OAuthClient {
             message: string;
         } | null>>;
         registerProvider: import("convex/server").RegisteredMutation<"public", {
-            provider?: string;
+            provider?: unknown;
         }, Promise<never>>;
         removeProvider: import("convex/server").RegisteredMutation<"public", {
             provider: string;

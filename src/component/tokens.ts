@@ -7,32 +7,22 @@ import { evaluateRefreshLock } from "./refreshLock.js";
 
 // --- Token CRUD ---
 
-export const getTokenRecord = internalQuery({
-  args: {
-    userId: v.string(),
-    provider: v.string(),
-    accountEmail: v.optional(v.string()),
-  },
-  handler: async (ctx, args) => {
-    if (args.accountEmail !== undefined) {
-      return await ctx.db
-        .query("oauthTokens")
-        .withIndex("by_user_provider_account", (q) =>
-          q
-            .eq("userId", args.userId)
-            .eq("provider", args.provider)
-            .eq("accountEmail", args.accountEmail),
-        )
-        .unique();
-    }
-    return await ctx.db
-      .query("oauthTokens")
-      .withIndex("by_user_provider", (q) =>
-        q.eq("userId", args.userId).eq("provider", args.provider),
-      )
-      .first();
-  },
-});
+const claimResultValidator = v.union(
+  v.object({ claimed: v.literal(true) }),
+  v.object({ claimed: v.literal(false), reason: v.literal("not_found") }),
+  v.object({
+    claimed: v.literal(false),
+    reason: v.literal("already_fresh"),
+    accessToken: v.string(),
+    expiresAt: v.number(),
+  }),
+  v.object({ claimed: v.literal(false), reason: v.literal("lock_held") }),
+  v.object({
+    claimed: v.literal(false),
+    reason: v.literal("failure_cooldown"),
+    lastRefreshError: v.optional(v.string()),
+  }),
+);
 
 /**
  * Get token record with ambiguity check.
@@ -126,21 +116,6 @@ export const getTokenRecordWithAmbiguityCheck = internalQuery({
   },
 });
 
-export const listTokenRecordsForProvider = internalQuery({
-  args: {
-    userId: v.string(),
-    provider: v.string(),
-  },
-  handler: async (ctx, args) => {
-    return await ctx.db
-      .query("oauthTokens")
-      .withIndex("by_user_provider", (q) =>
-        q.eq("userId", args.userId).eq("provider", args.provider),
-      )
-      .collect();
-  },
-});
-
 export const upsertTokenRecord = internalMutation({
   args: {
     userId: v.string(),
@@ -155,6 +130,7 @@ export const upsertTokenRecord = internalMutation({
     accountId: v.optional(v.string()),
     providerConfig: v.optional(v.string()),
   },
+  returns: v.id("oauthTokens"),
   handler: async (ctx, args) => {
     const existing =
       args.accountEmail !== undefined
@@ -212,6 +188,7 @@ export const updateTokenFields = internalMutation({
     refreshToken: v.optional(v.string()),
     expiresAt: v.number(),
   },
+  returns: v.null(),
   handler: async (ctx, args) => {
     const patch: Record<string, unknown> = {
       accessToken: args.accessToken,
@@ -221,6 +198,7 @@ export const updateTokenFields = internalMutation({
       patch.refreshToken = args.refreshToken;
     }
     await ctx.db.patch("oauthTokens", args.tokenId, patch);
+    return null;
   },
 });
 
@@ -229,10 +207,11 @@ export const claimRefreshLock = internalMutation({
     tokenId: v.id("oauthTokens"),
     now: v.number(),
   },
+  returns: claimResultValidator,
   handler: async (ctx, args) => {
     const record = await ctx.db.get("oauthTokens", args.tokenId);
     if (!record) {
-      return { claimed: false, reason: "not_found" as const };
+      return { claimed: false as const, reason: "not_found" as const };
     }
 
     const result = evaluateRefreshLock(record, args.now);
@@ -241,7 +220,7 @@ export const claimRefreshLock = internalMutation({
     }
 
     await ctx.db.patch("oauthTokens", args.tokenId, { refreshAttemptedAt: args.now });
-    return { claimed: true };
+    return { claimed: true as const };
   },
 });
 
@@ -251,9 +230,10 @@ export const clearRefreshLock = internalMutation({
     error: v.optional(v.string()),
     errorAt: v.optional(v.number()),
   },
+  returns: v.null(),
   handler: async (ctx, args) => {
     const record = await ctx.db.get("oauthTokens", args.tokenId);
-    if (!record) return;
+    if (!record) return null;
 
     if (args.error && args.errorAt) {
       await ctx.db.patch("oauthTokens", args.tokenId, {
@@ -268,6 +248,7 @@ export const clearRefreshLock = internalMutation({
         lastRefreshErrorAt: undefined,
       });
     }
+    return null;
   },
 });
 
@@ -277,6 +258,7 @@ export const deleteTokenRecord = internalMutation({
     provider: v.string(),
     accountEmail: v.optional(v.string()),
   },
+  returns: v.null(),
   handler: async (ctx, args) => {
     if (args.accountEmail !== undefined) {
       const record = await ctx.db
@@ -299,7 +281,7 @@ export const deleteTokenRecord = internalMutation({
       }
 
       await ctx.db.delete("oauthTokens", record._id);
-      return;
+      return null;
     }
 
     const records = await ctx.db
@@ -330,5 +312,6 @@ export const deleteTokenRecord = internalMutation({
     }
 
     await ctx.db.delete("oauthTokens", records[0]._id);
+    return null;
   },
 });
